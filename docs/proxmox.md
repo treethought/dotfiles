@@ -151,8 +151,9 @@ VMID=202 IP=192.0.2.50 ./proxmox/create-devbox.sh   # optional: pin a static add
 ```
 
 After `qm start` it waits for the guest agent to report a lease and pipes
-`bootstrap-devbox.sh` into the guest over SSH, so one command takes a new VM all the way to a
-working devbox. `BOOTSTRAP=0` stops after the VM exists. When the script itself is being
+`bootstrap-devbox.sh` into the guest over SSH through the Proxmox node, so one command takes a new
+VM all the way to a working devbox even when its LAN is not directly reachable. `BOOTSTRAP=0` stops
+after the VM exists. When the script itself is being
 streamed, it fetches the bootstrap from `main` instead of the neighbouring file, so the copy in
 the repo must be pushed for that path to work.
 
@@ -220,11 +221,13 @@ TS_AUTHKEY=tskey-auth-... ./proxmox/bootstrap-devbox.sh --remote devbox
 To apply later changes, use `proxmox/update-devbox.sh` instead: it runs the same bootstrap with
 the first-run steps answered "no", so a guest can be updated in one command without the prompts.
 It takes a tailnet name, a LAN address, or a VM id, and resolves a name the tailnet does not
-answer for through the node's guest agent.
+answer for through the node's guest agent. It connects directly when possible and otherwise uses
+the Proxmox node as an SSH jump host.
 
 ```sh
 ./proxmox/update-devbox.sh devbox                 # name, address, or vmid
 ./proxmox/update-devbox.sh devbox --agents        # also refresh the agent directory
+./proxmox/update-devbox.sh devbox --aws           # copy private/aws to ~/.aws
 ```
 
 The guest pulls from GitHub, so a commit that is only local never lands; the script says so
@@ -235,8 +238,9 @@ before it starts.
 
 The optional steps are questions, asked before any work starts on whichever machine runs the
 script: SSH private key (a path, with Tab completion; empty to generate one; `skip` for none), install Tailscale and
-join the tailnet (default yes), clone the repositories listed in `private/repos.txt` (default yes,
-asked only when that file has entries), set the git author (default yes), register the key with gh
+join the tailnet (default yes), copy `private/aws` to `~/.aws` (default no, asked only when present),
+clone the repositories listed in `private/repos.txt` (default yes, asked only when that file has
+entries), set the git author (default yes), register the key with gh
 (default no). A guest needs an author to commit, and it cannot go in `~/.gitconfig` because that is a
 symlink into the repo, so the step writes `~/.gitconfig.local`, which the shared config includes;
 name and email come from `git/gitconfig.local.private` on the workstation unless `GIT_NAME` and
@@ -249,7 +253,10 @@ guest. A `dir <path>` line sets the directory for the lines below it, and a repo
 goes to `REPO_HOME/<name>`, which defaults to `~/projects`. It is ignored because
 it names private repositories, and it is an explicit list rather than a dump of the account so a
 guest gets the projects it needs and not every fork. Existing checkouts are left alone: the step
-only clones what is missing.
+only clones what is missing. `private/aws` is also ignored and is the source for the optional AWS
+configuration copy. The bootstrap merges config and credentials into `~/.aws` with private
+permissions, excludes machine-bound CLI and SSO caches, and does not remove guest-only files.
+Run `aws sso login` on the guest when a profile needs SSO.
 
 Fedora needs `git` and `curl` first (`sudo dnf install -y git curl`); the script checks and
 stops with that message. It uses the Determinate Nix installer because the upstream one aborts

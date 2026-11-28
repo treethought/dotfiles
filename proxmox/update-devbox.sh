@@ -4,7 +4,7 @@
 #   ./proxmox/update-devbox.sh                 # the guest named devbox
 #   ./proxmox/update-devbox.sh devbox2
 #   ./proxmox/update-devbox.sh devbox2 --agents --secrets
-#   ./proxmox/update-devbox.sh devbox2 --repos --git
+#   ./proxmox/update-devbox.sh devbox2 --repos --aws --git
 #
 # The guest may be named three ways: a tailnet name (MagicDNS), a LAN address,
 # or a VM id. A name that does not resolve is looked up on the node, and its
@@ -30,6 +30,7 @@ for arg in "$@"; do
     --tailnet) SETUP_TAILSCALE=1 ;;
     --gh) SETUP_GH=1 ;;
     --secrets) SETUP_SECRETS=1 ;;
+    --aws) SETUP_AWS=1 ;;
     --agents) SETUP_AGENTS=1 ;;
     --repos) SETUP_REPOS=1 ;;
     --git) SETUP_GIT=1 ;;
@@ -51,6 +52,7 @@ export SETUP_KEY=${SETUP_KEY:-0}
 export SETUP_TAILSCALE=${SETUP_TAILSCALE:-0}
 export SETUP_GH=${SETUP_GH:-0}
 export SETUP_SECRETS=${SETUP_SECRETS:-0}
+export SETUP_AWS=${SETUP_AWS:-0}
 export SETUP_AGENTS=${SETUP_AGENTS:-0}
 export SETUP_REPOS=${SETUP_REPOS:-0}
 export SETUP_GIT=${SETUP_GIT:-0}
@@ -101,9 +103,12 @@ resolve() {
 host=$(resolve "$GUEST") || die "cannot find $GUEST: no tailnet name, no VM of that
   name on $NODE, and no address from its guest agent. Pass the address instead."
 
-ssh -o BatchMode=yes -o ConnectTimeout=5 "$host" true 2>/dev/null ||
-  die "cannot ssh to $host ($GUEST). Start the VM and check the key:
-  ssh -v treethought@$host"
+JUMP_HOST=
+if ! ssh -o BatchMode=yes -o ConnectTimeout=5 "$host" true 2>/dev/null; then
+  ssh -J "$NODE" -o BatchMode=yes -o ConnectTimeout=5 "$host" true 2>/dev/null ||
+    die "cannot ssh to $host ($GUEST), directly or through $NODE. Start the VM and check the key."
+  JUMP_HOST=$NODE
+fi
 
 # The guest pulls from the remote, so a commit that is only local never arrives.
 repo=$(cd "$(dirname "$0")/.." && pwd)
@@ -125,5 +130,10 @@ if git -C "$repo" rev-parse --git-dir >/dev/null 2>&1; then
   fi
 fi
 
-echo "updating $GUEST at $host"
+if [ -n "$JUMP_HOST" ]; then
+  echo "updating $GUEST at $host through $JUMP_HOST"
+  export JUMP_HOST
+else
+  echo "updating $GUEST at $host"
+fi
 exec "$(dirname "$0")/bootstrap-devbox.sh" --remote "$host"

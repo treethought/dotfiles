@@ -10,6 +10,7 @@
 set -euo pipefail
 
 REMOTE=
+JUMP_HOST=${JUMP_HOST:-}
 case ${1:-} in
   --remote)
     REMOTE=${2:-devbox}
@@ -30,6 +31,7 @@ SETUP_KEY=${SETUP_KEY:-ask}          # ask | 1 | 0
 SETUP_TAILSCALE=${SETUP_TAILSCALE:-ask}  # ask | 1 | 0
 SETUP_GH=${SETUP_GH:-ask}            # ask | 1 | 0
 SETUP_SECRETS=${SETUP_SECRETS:-ask}  # ask | 1 | 0, copy private/secrets.zsh over
+SETUP_AWS=${SETUP_AWS:-ask}          # ask | 1 | 0, copy private/aws to ~/.aws
 SETUP_OBSIDIAN=${SETUP_OBSIDIAN:-ask}  # ask | 1 | 0, log in and start Obsidian Sync
 SETUP_AGENTS=${SETUP_AGENTS:-ask}    # ask | 1 | 0, copy the agent directory over
 SETUP_REPOS=${SETUP_REPOS:-ask}      # ask | 1 | 0, clone the repositories listed below
@@ -41,12 +43,19 @@ GIT_LOCAL_FILE=${GIT_LOCAL_FILE:-git/gitconfig.local.private}  # source of those
 AGENTS_DIR=${AGENTS_DIR:-$HOME/.agents}  # source, on the machine running this
 AGENTS_MD=${AGENTS_MD:-$HOME/AGENTS.md}   # global agent guidance
 SECRETS_FILE=${SECRETS_FILE:-private/secrets.zsh}  # path inside the repo
+AWS_DIR=${AWS_DIR:-private/aws}       # source directory inside the repo
 REPOS_FILE=${REPOS_FILE:-private/repos.txt}  # one "owner/name [dir]" per line
 REPO_HOME_DEFAULT=$HOME/projects     # where a line without a directory is cloned
 REPO_HOME=${REPO_HOME:-$REPO_HOME_DEFAULT}
 
 die() { echo "error: $*" >&2; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
+remote_ssh() {
+  if [ -n "$JUMP_HOST" ]; then ssh -J "$JUMP_HOST" "$REMOTE" "$@"; else ssh "$REMOTE" "$@"; fi
+}
+remote_scp() {
+  if [ -n "$JUMP_HOST" ]; then scp -o "ProxyJump=$JUMP_HOST" "$@"; else scp "$@"; fi
+}
 
 # Answers come from variables when set, else a prompt when a terminal exists,
 # else the default. Nothing below this point asks anything, so the same script
@@ -130,6 +139,13 @@ fi
 if [ "$SETUP_SECRETS" = "ask" ]; then
   if ask "Copy $SECRETS_FILE to the guest?" n; then SETUP_SECRETS=1; else SETUP_SECRETS=0; fi
 fi
+if [ "$SETUP_AWS" = "ask" ]; then
+  if [ -d "$(local_path "$AWS_DIR")" ] && ask "Copy $AWS_DIR to the guest's ~/.aws?" n; then
+    SETUP_AWS=1
+  else
+    SETUP_AWS=0
+  fi
+fi
 if [ "$SETUP_AGENTS" = "ask" ]; then
   if ask "Copy the agent directory and AGENTS.md to the guest?" y; then SETUP_AGENTS=1; else SETUP_AGENTS=0; fi
 fi
@@ -178,7 +194,7 @@ fi
 
 # Say what was decided, so a default taken by pressing enter is visible.
 onoff() { [ "$1" = "1" ] && echo yes || echo no; }
-echo "decisions: ssh key $(onoff "$SETUP_KEY"), tailnet $(onoff "$SETUP_TAILSCALE"), secrets $(onoff "$SETUP_SECRETS"), agents $(onoff "$SETUP_AGENTS"), repos $(onoff "$SETUP_REPOS"), git $(onoff "$SETUP_GIT"), dnf $(onoff "$SETUP_DNF"), obsidian $(onoff "$SETUP_OBSIDIAN"), gh key $(onoff "$SETUP_GH")"
+echo "decisions: ssh key $(onoff "$SETUP_KEY"), tailnet $(onoff "$SETUP_TAILSCALE"), secrets $(onoff "$SETUP_SECRETS"), aws $(onoff "$SETUP_AWS"), agents $(onoff "$SETUP_AGENTS"), repos $(onoff "$SETUP_REPOS"), git $(onoff "$SETUP_GIT"), dnf $(onoff "$SETUP_DNF"), obsidian $(onoff "$SETUP_OBSIDIAN"), gh key $(onoff "$SETUP_GH")"
 
 # --remote streams this file to the guest instead of running it here. Answers
 # already collected are passed as variables, so the guest side never prompts.
@@ -186,8 +202,8 @@ if [ -n "$REMOTE" ]; then
   [ -f "$0" ] || die "--remote needs this script as a file; run it from the repo"
 
   forward="SETUP_KEY=$SETUP_KEY SETUP_TAILSCALE=$SETUP_TAILSCALE SETUP_GH=$SETUP_GH"
-  forward="$forward SETUP_SECRETS=$SETUP_SECRETS SETUP_OBSIDIAN=$SETUP_OBSIDIAN"
-  forward="$forward SETUP_AGENTS=$SETUP_AGENTS SETUP_REPOS=$SETUP_REPOS"
+  forward="$forward SETUP_SECRETS=$SETUP_SECRETS SETUP_AWS=$SETUP_AWS"
+  forward="$forward SETUP_OBSIDIAN=$SETUP_OBSIDIAN SETUP_AGENTS=$SETUP_AGENTS SETUP_REPOS=$SETUP_REPOS"
   forward="$forward SETUP_GIT=$SETUP_GIT SETUP_DNF=$SETUP_DNF"
   if [ -n "$GIT_NAME" ]; then forward="$forward GIT_NAME='$GIT_NAME'"; fi
   if [ -n "$GIT_EMAIL" ]; then forward="$forward GIT_EMAIL='$GIT_EMAIL'"; fi
@@ -204,8 +220,8 @@ if [ -n "$REMOTE" ]; then
   if [ -n "$SSH_KEY" ] && [ "$SETUP_KEY" = "1" ]; then
     [ -r "$SSH_KEY" ] || die "SSH_KEY is not readable: $SSH_KEY"
     key_copy="/tmp/bootstrap-key.$$"
-    scp -q "$SSH_KEY" "$REMOTE:$key_copy"
-    [ -r "$SSH_KEY.pub" ] && scp -q "$SSH_KEY.pub" "$REMOTE:$key_copy.pub"
+    remote_scp -q "$SSH_KEY" "$REMOTE:$key_copy"
+    [ -r "$SSH_KEY.pub" ] && remote_scp -q "$SSH_KEY.pub" "$REMOTE:$key_copy.pub"
     forward="$forward SSH_KEY=$key_copy"
   fi
 
@@ -216,7 +232,7 @@ if [ -n "$REMOTE" ]; then
     src="$(dirname "$0")/../$SECRETS_FILE"
     if [ -r "$src" ]; then
       secrets_copy="/tmp/bootstrap-secrets.$$"
-      scp -q "$src" "$REMOTE:$secrets_copy"
+      remote_scp -q "$src" "$REMOTE:$secrets_copy"
       forward="$forward SECRETS_FILE=$secrets_copy"
     fi
   fi
@@ -228,31 +244,41 @@ if [ -n "$REMOTE" ]; then
   repos_src=$(local_path "$REPOS_FILE")
   if [ "$SETUP_REPOS" = "1" ] && [ -r "$repos_src" ]; then
     repos_copy="/tmp/bootstrap-repos.$$"
-    scp -q "$repos_src" "$REMOTE:$repos_copy"
+    remote_scp -q "$repos_src" "$REMOTE:$repos_copy"
     forward="$forward REPOS_FILE=$repos_copy"
   fi
 
-  ssh "$REMOTE" "$forward bash -s" <"$0"
-  if [ -n "$key_copy" ]; then ssh "$REMOTE" "rm -f $key_copy $key_copy.pub"; fi
-  if [ -n "$secrets_copy" ]; then ssh "$REMOTE" "rm -f $secrets_copy"; fi
-  if [ -n "$repos_copy" ]; then ssh "$REMOTE" "rm -f $repos_copy"; fi
+  remote_ssh "$forward bash -s" <"$0"
+  if [ -n "$key_copy" ]; then remote_ssh "rm -f $key_copy $key_copy.pub"; fi
+  if [ -n "$secrets_copy" ]; then remote_ssh "rm -f $secrets_copy"; fi
+  if [ -n "$repos_copy" ]; then remote_ssh "rm -f $repos_copy"; fi
 
   # The clone exists by now, so there is somewhere to put the file.
   if [ "$SETUP_SECRETS" = "1" ]; then
     src="$(dirname "$0")/../$SECRETS_FILE"
     if [ -r "$src" ]; then
-      ssh "$REMOTE" 'mkdir -p ~/dotfiles/private'
-      scp -q "$src" "$REMOTE:dotfiles/private/secrets.zsh"
-      ssh "$REMOTE" 'chmod 600 ~/dotfiles/private/secrets.zsh'
+      remote_ssh 'mkdir -p ~/dotfiles/private'
+      remote_scp -q "$src" "$REMOTE:dotfiles/private/secrets.zsh"
+      remote_ssh 'chmod 600 ~/dotfiles/private/secrets.zsh'
       echo "copied $SECRETS_FILE to the guest"
     else
       echo "no $src to copy" >&2
     fi
   fi
+  if [ "$SETUP_AWS" = "1" ]; then
+    aws_src=$(local_path "$AWS_DIR")
+    if [ -d "$aws_src" ]; then
+      tar -C "$aws_src" --exclude='cli/cache' --exclude='sso/cache' -cf - . |
+        remote_ssh 'umask 077; mkdir -p ~/.aws; tar -C ~/.aws -xf -'
+      echo "copied $AWS_DIR to the guest's ~/.aws"
+    else
+      echo "no $aws_src to copy" >&2
+    fi
+  fi
   # Keep the list on the guest, so a later run does not have to send it again.
   if [ -n "$repos_copy" ]; then
-    ssh "$REMOTE" 'mkdir -p ~/dotfiles/private'
-    scp -q "$repos_src" "$REMOTE:dotfiles/private/$(basename "$REPOS_FILE")"
+    remote_ssh 'mkdir -p ~/dotfiles/private'
+    remote_scp -q "$repos_src" "$REMOTE:dotfiles/private/$(basename "$REPOS_FILE")"
     echo "copied $REPOS_FILE to the guest"
   fi
   # Agents read these at runtime, so copying after the guest is set up keeps the
@@ -260,13 +286,13 @@ if [ -n "$REMOTE" ]; then
   if [ "$SETUP_AGENTS" = "1" ]; then
     if [ -d "$AGENTS_DIR" ]; then
       tar -C "$(dirname "$AGENTS_DIR")" -cf - "$(basename "$AGENTS_DIR")" |
-        ssh "$REMOTE" 'mkdir -p ~ && tar -C ~ -xf -'
+        remote_ssh 'mkdir -p ~ && tar -C ~ -xf -'
       echo "copied $(basename "$AGENTS_DIR") to the guest"
     else
       echo "no $AGENTS_DIR to copy" >&2
     fi
     if [ -f "$AGENTS_MD" ]; then
-      scp -q "$AGENTS_MD" "$REMOTE:AGENTS.md"
+      remote_scp -q "$AGENTS_MD" "$REMOTE:AGENTS.md"
       echo "copied $(basename "$AGENTS_MD") to the guest"
     else
       echo "no $AGENTS_MD to copy" >&2

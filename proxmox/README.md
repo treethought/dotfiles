@@ -19,14 +19,15 @@ committed config to a guest that already exists.
 The name defaults to `devbox` and the vmid to the next one above the highest in use. `NODE`
 names a host with root SSH access and defaults to `root@pve`, so this works from the laptop; on a
 node it is ignored and everything runs locally. The script streams itself to that node, reads the
-guest address back from it, then runs `bootstrap-devbox.sh` against the guest directly, so the
-node is not involved after the VM exists and the questions are asked where you started.
+guest address back from it, then runs `bootstrap-devbox.sh` against the guest through the node as
+an SSH jump host. Only the node needs to be reachable from where you start; the questions are still
+asked locally, and the guest can join Tailscale during bootstrap.
 
 When it finishes it prints how to reach the guest:
 
 ```
 connect:
-  ssh treethought@192.168.86.53
+  ssh -J root@pve treethought@192.168.86.53
   ssh treethought@devbox3
 ```
 
@@ -54,7 +55,9 @@ The guest can be named three ways:
 
 A name that does not resolve, or a guest that never joined the tailnet, is looked up on `NODE`
 (`root@pve` by default) and its address read from the guest agent there. A bare number is always
-read as a VM id, since `getent` would otherwise treat it as the address `0.0.0.<n>`.
+read as a VM id, since `getent` would otherwise treat it as the address `0.0.0.<n>`. The updater
+tries the guest directly first and falls back to `NODE` as an SSH jump host, so LAN-only guests can
+still be updated from elsewhere on the tailnet.
 
 Before touching the guest it checks that ssh works, and warns when this checkout has commits that
 are not pushed or files that are not committed: the guest pulls from GitHub, so neither would
@@ -86,8 +89,8 @@ BOOTSTRAP=0 ./proxmox/create-devbox.sh             # VM only
 
 Re-running the bootstrap is also how a guest is updated, but it asks the first-run questions
 again; `update-devbox.sh` is the same path with those answers supplied. `--remote` takes anything
-ssh can reach, so a tailnet name works as well as an address; `update-devbox.sh` adds the VM id
-and the node lookup.
+ssh can reach, so a tailnet name works as well as an address. Set `JUMP_HOST=root@pve` when the
+address is only reachable from the node; `update-devbox.sh` discovers that fallback automatically.
 
 ## Destroying a guest
 
@@ -120,24 +123,34 @@ alone, so you can remove it in the web UI.
 `CORES` (4), `DISK` (48G), `STORE` (local-lvm), `BRIDGE` (vmbr0), `RELEASE`/`BUILD` (Fedora
 version), `CIUSER`, `SSHKEYS`, `BOOTSTRAP` (0 to stop after the VM).
 
-`bootstrap-devbox.sh`: `TARGET` (devbox), `REPO`, `DIR`, `TS_AUTHKEY` (skip the browser login),
+`bootstrap-devbox.sh`: `TARGET` (devbox), `REPO`, `DIR`, `JUMP_HOST` (optional SSH jump host),
+`TS_AUTHKEY` (skip the browser login),
 `SSH_KEY` (path on the machine running the script to an existing private key, also offered
 as the prompt's default; its public half is derived or copied alongside), and `SETUP_KEY`,
-`SETUP_TAILSCALE`, `SETUP_GH`, `SETUP_SECRETS`, `SETUP_AGENTS`, `SETUP_REPOS`, `SETUP_GIT`,
-`SETUP_OBSIDIAN`, each `1` or `0` to answer a question without asking, plus `SECRETS_FILE`,
-`AGENTS_DIR`, `AGENTS_MD`, `REPOS_FILE`, `REPO_HOME`, `GIT_NAME`, `GIT_EMAIL`, and
+`SETUP_TAILSCALE`, `SETUP_GH`, `SETUP_SECRETS`, `SETUP_AWS`, `SETUP_AGENTS`, `SETUP_REPOS`,
+`SETUP_GIT`, `SETUP_OBSIDIAN`, each `1` or `0` to answer a question without asking, plus
+`SECRETS_FILE`, `AWS_DIR`, `AGENTS_DIR`, `AGENTS_MD`, `REPOS_FILE`, `REPO_HOME`, `GIT_NAME`, `GIT_EMAIL`, and
 `GIT_LOCAL_FILE` to point at different paths or values.
 
 The optional steps are questions: SSH private key (a path, with Tab completion when run from a
 terminal; empty generates one; `skip` for none), install Tailscale and join the tailnet
-(default yes), copy `private/secrets.zsh` to the guest (default no), clone the repositories
-listed in `private/repos.txt` (default yes, asked only when the file has entries), set the git
+(default yes), copy `private/secrets.zsh` to the guest (default no), copy `private/aws` to
+`~/.aws` (default no, asked only when the directory exists), clone the repositories listed in
+`private/repos.txt` (default yes, asked only when the file has entries), set the git
 author (default yes, taken from the private git config), register the key with GitHub via gh
 (default no). They are asked before any work starts, on whichever machine
 runs the script, and the answers are handed to the guest as variables, so `--remote` needs no
 terminal there. Without a terminal the defaults apply.
 
 Subnet and gateway come from the node itself, so nothing here carries a site-specific address.
+
+## AWS configuration
+
+`private/aws` is the ignored source for a guest's `~/.aws` directory. Keeping it there makes the
+copy explicit and keeps credentials out of Git. A first bootstrap asks before copying it; for an
+existing guest, run `update-devbox.sh devbox --aws`. The copy merges config and credentials into
+`~/.aws` with private permissions, excludes machine-bound CLI and SSO caches, and does not delete
+files that only exist on the guest. Run `aws sso login` on the guest when a profile needs SSO.
 
 ## Extra repositories
 

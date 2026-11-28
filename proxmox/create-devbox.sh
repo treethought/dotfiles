@@ -92,12 +92,19 @@ if [ -n "$NODE" ]; then
     exit 0
   fi
   [ -n "$guest_ip" ] || die "the node reported no guest address; run bootstrap-devbox.sh by hand"
-  "$(dirname "$0")/bootstrap-devbox.sh" --remote "$guest_ip"
+  echo "waiting for ssh on $guest_ip through $NODE"
+  for _ in $(seq 1 60); do
+    ssh -J "$NODE" -o BatchMode=yes -o ConnectTimeout=5 "$guest_ip" true >/dev/null 2>&1 && break
+    sleep 5
+  done
+  ssh -J "$NODE" -o BatchMode=yes -o ConnectTimeout=5 "$guest_ip" true >/dev/null 2>&1 ||
+    die "the guest reported $guest_ip, but ssh did not become ready through $NODE within 5 minutes"
+  JUMP_HOST=$NODE "$(dirname "$0")/bootstrap-devbox.sh" --remote "$guest_ip"
   rc=$?
 
   echo
   echo "connect:"
-  echo "  ssh ${CIUSER}@${guest_ip}"
+  echo "  ssh -J ${NODE} ${CIUSER}@${guest_ip}"
   # MagicDNS answers only once the guest has joined the tailnet.
   if getent hosts "$NAME" >/dev/null 2>&1; then
     echo "  ssh ${CIUSER}@${NAME}"
