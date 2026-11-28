@@ -244,14 +244,14 @@ keybinds clear-defaults=true {
         bind "l" { MoveFocus "right"; SwitchToMode "normal"; }
         bind "m" { SwitchToMode "move"; }
         bind "n" { GoToNextTab; SwitchToMode "normal"; }
-        bind "o" {
-            LaunchOrFocusPlugin "file:~/.config/zellij/plugins/monocle.wasm" {
-                floating true
-                move_to_focused_tab true
-                //kiosk true
-            }
-            SwitchToMode "normal"
-        }
+        // bind "o" {
+        //     LaunchOrFocusPlugin "file:~/.config/zellij/plugins/monocle.wasm" {
+        //         floating true
+        //         move_to_focused_tab true
+        //         //kiosk true
+        //     }
+        //     SwitchToMode "normal"
+        // }
         bind "p" { SwitchToMode "pane"; }
         bind "r" { SwitchToMode "resize"; }
         bind "t" { SwitchToMode "tab"; }
