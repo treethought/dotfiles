@@ -9,6 +9,13 @@
     ./zsh.nix
   ];
 
+  # The key bindings are wanted on every target, but they must not pull the Rex
+  # client in: only nix/headless.nix enables programs.rex and the server. So the
+  # file is linked directly rather than through programs.rex.config, which lives
+  # in a module imported by the devbox target alone. On a target without Rex
+  # installed this file is inert until Rex.app reads it.
+  xdg.configFile."rex/init.lua".source = ../rex/init.lua;
+
   home.username = "treethought";
   home.stateVersion = "25.05"; # set once, don't bump later
 
