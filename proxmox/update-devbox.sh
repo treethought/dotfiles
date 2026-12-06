@@ -81,6 +81,20 @@ node_addr() {
     }'
 }
 
+# MagicDNS does not always reach system DNS, so ask Tailscale directly whether the
+# name is up. The name is returned rather than the address it resolves to: ssh
+# keys are recorded per name, so switching to the numeric address trades a working
+# connection for "Host key verification failed". A joined guest is tried first,
+# then any tailnet it is part of, which covers a Mac that switches tailnets.
+tailnet_name() {
+  command -v tailscale >/dev/null 2>&1 || return 1
+  tailscale status 2>/dev/null |
+    awk -v n="$1" '
+      $2 == n { found = 1 }
+      END { exit !found }
+    ' && printf '%s' "$1"
+}
+
 # A tailnet name is the useful handle, but MagicDNS only answers once the guest
 # has joined, and a guest that has not joined still needs updating. So fall back
 # to the node, which knows both the id and, through the agent, the address.
@@ -89,9 +103,12 @@ resolve() {
   local guest=$1 vmid= addr
   is_addr "$guest" && { printf '%s' "$guest"; return 0; }
   case $guest in *[!0-9]*) ;; *) vmid=$guest ;; esac
-  if [ -z "$vmid" ] && getent hosts "$guest" >/dev/null 2>&1; then
-    printf '%s' "$guest"
-    return 0
+  if [ -z "$vmid" ]; then
+    tailnet_name "$guest" && return 0
+    if getent hosts "$guest" >/dev/null 2>&1; then
+      printf '%s' "$guest"
+      return 0
+    fi
   fi
   [ -n "$vmid" ] || vmid=$(node_vmid "$guest")
   [ -n "$vmid" ] || return 1
@@ -103,10 +120,20 @@ resolve() {
 host=$(resolve "$GUEST") || die "cannot find $GUEST: no tailnet name, no VM of that
   name on $NODE, and no address from its guest agent. Pass the address instead."
 
+# Say why the connection failed. The old message blamed a stopped VM for every
+# cause, including a LAN address whose host key was never recorded.
+ssh_check() { # <extra ssh args...> <host>
+  local err
+  err=$(ssh -o BatchMode=yes -o ConnectTimeout=5 "$@" true 2>&1)
+  printf '%s' "$err"
+}
+
 JUMP_HOST=
-if ! ssh -o BatchMode=yes -o ConnectTimeout=5 "$host" true 2>/dev/null; then
-  ssh -J "$NODE" -o BatchMode=yes -o ConnectTimeout=5 "$host" true 2>/dev/null ||
-    die "cannot ssh to $host ($GUEST), directly or through $NODE. Start the VM and check the key."
+err=$(ssh_check "$host")
+if [ -n "$err" ]; then
+  err_jump=$(ssh_check -J "$NODE" "$host")
+  [ -n "$err_jump" ] && die "cannot ssh to $host ($GUEST): $err
+  and through $NODE: $err_jump"
   JUMP_HOST=$NODE
 fi
 
