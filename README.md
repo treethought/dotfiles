@@ -41,7 +41,7 @@ On the machine where you edit, the files are already in place. Anywhere else, pu
 git pull --ff-only                      # on a machine that is not where you edit
 home-manager switch --flake ~/dotfiles#framework
 ./install.sh                            # only when the set of linked paths changed
-bin/install-tools.sh                    # polytoken, roast
+bin/install-tools.sh                    # polytoken, roast, diderot
 ```
 
 Linked files (nvim, zellij, git, crush) take effect as soon as the checkout changes, because they are

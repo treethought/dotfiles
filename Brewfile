@@ -56,9 +56,9 @@ brew "bbkane/tap/fling"
 brew "charmbracelet/tap/crush", trusted: true
 brew "derailed/k9s/k9s"
 brew "pulumi/tap/pulumi"
+brew "bluesky-social/tap/diderot", trusted: true
 
 cask "bitwarden"
-cask "diderot"
 cask "font-0xproto-nerd-font"
 cask "font-caskaydia-cove-nerd-font"
 cask "font-caskaydia-mono-nerd-font"

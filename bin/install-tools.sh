@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Install tools that live outside Nix and dnf and keep themselves up to date.
-# Safe to re-run: each tool is skipped when it is already present.
+# Safe to re-run: existing installs are reported or updated as appropriate.
 set -euo pipefail
 
 have() { command -v "$1" >/dev/null 2>&1; }
@@ -52,5 +52,38 @@ if [ "${SKIP_ROAST:-0}" != "1" ]; then
     fi
   else
     echo "roast: skipped, needs brew or go" >&2
+  fi
+fi
+
+# diderot is a formula in the Bluesky tap and also builds from source, the same
+# way as roast. The release binary is the client (setup, doctor, ask, sessions);
+# the server's own commands ship only in the container image.
+if [ "${SKIP_DIDEROT:-0}" != "1" ]; then
+  if have brew; then
+    if have diderot; then
+      echo "diderot: $(diderot --version 2>/dev/null | head -1 || echo present)"
+    else
+      echo "diderot: installing from the bluesky tap"
+      brew install bluesky-social/tap/diderot
+    fi
+  elif have go && have curl; then
+    installed=
+    if have diderot; then
+      installed=$(diderot --version 2>/dev/null |
+        sed -n 's/^diderot version \(v[0-9][^ ]*\).*/\1/p' | head -1 || true)
+    fi
+    latest=${DIDEROT_VERSION:-}
+    if [ -z "$latest" ]; then
+      latest=$(curl -fsSL https://api.github.com/repos/bluesky-social/diderot/releases/latest 2>/dev/null |
+        sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -1 || true)
+    fi
+    if [ -n "$installed" ] && { [ -z "$latest" ] || [ "$installed" = "$latest" ]; }; then
+      echo "diderot: $installed"
+    else
+      echo "diderot: building ${latest:-latest} with go"
+      go install "github.com/bluesky-social/diderot@${latest:-latest}"
+    fi
+  else
+    echo "diderot: skipped, needs brew or go" >&2
   fi
 fi

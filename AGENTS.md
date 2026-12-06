@@ -78,6 +78,7 @@ Use the smallest appropriate ownership boundary:
 | Secrets and per-machine overrides | ignored local files | `private/`, `*.private` |
 | Tools installed outside Nix and dnf that self-update | their installer, via `bin/install-tools.sh` | polytoken |
 | roast | the brew cask where brew exists, `go install` elsewhere | `bin/install-tools.sh`, `Brewfile` |
+| diderot | the brew formula where brew exists, `go install` elsewhere | `bin/install-tools.sh`, `Brewfile` |
 
 The agent tools read their endpoint URLs from the environment (private/secrets.zsh), so a new
 machine needs `private/secrets.zsh` before crush, opencode, polytoken, or roast can reach a
