@@ -23,8 +23,11 @@ done
 have() { command -v "$1" >/dev/null 2>&1; }
 
 # Go binaries land in the user's bin directory, which home.sessionPath puts on
-# PATH on every target.
-GOBIN=${GOBIN:-$HOME/go/bin}
+# PATH on every target. Pin it rather than defaulting, because go install honors
+# an inherited GOBIN: one stray value in the environment would put a binary
+# somewhere off PATH while this script still reported success. GOROOT is a
+# read-only Nix store path, so $HOME/go/bin is the only place a tool can land.
+GOBIN=$HOME/go/bin
 export GOBIN
 
 # Only lnx is private; the rest of the bluesky-social modules are public.
