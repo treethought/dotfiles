@@ -78,6 +78,7 @@ Use the smallest appropriate ownership boundary:
 | macOS GUI apps | Homebrew | `Brewfile` |
 | Secrets and per-machine overrides | ignored local files | `private/`, `*.private` |
 | Tools installed outside Nix and dnf that self-update | their installer, via `bin/install-tools.sh` | polytoken |
+| gcx | Nix/Home Manager | `nix/packages.nix` |
 | lnx | `go install` from the private bluesky-social repo | `bin/install-tools.sh` |
 | roast | `go install` | `bin/install-tools.sh` |
 | diderot | `go install` | `bin/install-tools.sh` |
@@ -124,7 +125,30 @@ Root-owned system software is maintained separately from Home Manager. Record si
 
 ### Homebrew
 
-`Brewfile` remains the reference for the Mac target. On the current machine, Linuxbrew is installed separately for private internal tools; its Fedora prerequisites are the `development-tools` group plus `procps-ng`, `curl`, and `file`. Most portable CLI tools remain Nix-managed.
+`Brewfile` remains the reference for the Mac target. Linuxbrew is installed on Fedora but is not
+load-bearing: the packages that justified it (lnx, roast, diderot, gcx) are now `go install` or Nix,
+and the Brewfile holds Mac-only casks that would not install on Linux. Keep it for ad-hoc use, give
+it no Linux package list, and do not run `brew bundle` there. Its Fedora prerequisites are the
+`development-tools` group plus `procps-ng`, `curl`, and `file`.
+
+## Updating a machine
+
+`bin/update.sh` is the one command for the layers this repository owns. It updates every flake
+input, switches the Home Manager generation, reinstalls the tools built with Go, and on macOS runs
+`brew bundle` and `brew upgrade`.
+
+```sh
+bin/update.sh              # repo-owned layers, no sudo
+bin/update.sh --system     # also the host: dnf and firmware, or softwareupdate on macOS
+```
+
+Update the flake inputs together, never one at a time. `nixpkgs` and `home-manager` both follow
+`nixpkgs-unstable`, so they are versioned by release line; moving `nixpkgs` alone can leave
+`home-manager` a release behind, and it then warns on every build that the two disagree.
+`bin/update.sh` updates them in one call and checks the pair afterwards.
+
+`--system` is opt-in because it needs sudo and can require a reboot. On Fedora it is
+`dnf upgrade --refresh` plus `fwupdmgr`; on macOS it is `softwareupdate`, which also carries firmware.
 
 ## Nix and Home Manager rules
 

@@ -51,11 +51,27 @@ generations and `home-manager --rollback` returns to the last one.
 
 ### Nix packages
 
-`nix flake update` moves the pinned inputs; the switch rebuilds from them, and `flake.lock` records
-the result, so commit it and every other machine builds the same versions.
+`bin/update.sh` moves the pinned inputs, switches the generation, and reinstalls the tools built
+with Go. `flake.lock` records the result, so commit it and every other machine builds the same
+versions.
 
 ```sh
-nix flake update                        # or: nix flake update nixpkgs, for one input
+bin/update.sh                  # every layer this repo owns
+bin/update.sh --system         # also the host: dnf and firmware, or softwareupdate on macOS
+```
+
+Pass `--system` only when you want the host's own packages touched: it needs sudo and can ask for a
+reboot.
+
+Update the flake inputs together, never one at a time. `nixpkgs` and `home-manager` both follow
+`nixpkgs-unstable` and are versioned by release line, so moving `nixpkgs` alone can leave
+`home-manager` a release behind and it then warns on every build. `bin/update.sh` updates them in
+one call and checks the pair afterwards.
+
+To do it by hand, and then commit the lock:
+
+```sh
+nix flake update
 home-manager switch --flake ~/dotfiles#framework
 git add flake.lock && git commit -m "update flake inputs"
 ```
