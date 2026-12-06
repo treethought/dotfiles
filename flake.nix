@@ -14,9 +14,11 @@
     };
     # Declarative Flatpak apps (Linux only), see nix/flatpak.nix
     nix-flatpak.url = "github:gmodena/nix-flatpak/?ref=latest";
+    # Rex terminal multiplexer and Home Manager server module (devbox only)
+    rex.url = "https://pkgs.superlogical.com/rex/nix/stable.tar.gz";
   };
 
-  outputs = { nixpkgs, home-manager, nur, nix-flatpak, ... }:
+  outputs = { nixpkgs, home-manager, nur, nix-flatpak, rex, ... }:
     let
       mkHome = system: modules:
         home-manager.lib.homeManagerConfiguration {
@@ -43,6 +45,7 @@
         #                           home-manager switch --flake ~/dotfiles#devbox
         "devbox" = mkHome "x86_64-linux" [
           ./nix/fedora.nix
+          rex.homeManagerModules.default
           ./nix/headless.nix
         ];
       };

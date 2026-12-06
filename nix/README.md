@@ -16,7 +16,7 @@ Each file is one capability; machines are composed from them in `flake.nix`.
 | `flatpak.nix` | Flathub applications | `desktop.nix` |
 | `fonts.nix` | font packages | `desktop.nix` |
 | `ops.nix` | cloud and cluster tooling (argocd, pulumi, awscli2, kubectl, k9s, kubernetes-helm); heavy, and argocd is not cached for the current pin | `framework` |
-| `headless.nix` | tools that only make sense without a display, such as the headless Obsidian Sync client | `devbox` |
+| `headless.nix` | headless-only tools and services, including Obsidian Sync and the Rex personal server | `devbox` |
 
 ## Targets
 

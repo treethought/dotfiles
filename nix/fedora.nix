@@ -17,8 +17,8 @@
   # TERMINFO/TERMINFO_DIRS: exporting those during shell startup makes zsh look
   # the entry up before the variable has taken effect, which is what produced
   # "can't find terminal definition" and a line editor that doubled keystrokes.
-  home.file.".terminfo" = {
-    source = "${pkgs.ghostty.terminfo}/share/terminfo";
-    recursive = true;
-  };
+  # Link the entry rather than the whole directory so other modules, such as
+  # Rex on the devbox, can add their own terminal descriptions beside it.
+  home.file.".terminfo/x/xterm-ghostty".source =
+    "${pkgs.ghostty.terminfo}/share/terminfo/x/xterm-ghostty";
 }

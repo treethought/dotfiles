@@ -304,6 +304,10 @@ nix build -o /tmp/devbox-check .#homeConfigurations.devbox.activationPackage
 
 Notes:
 
+- Rex is installed only on the `devbox` target. Its Home Manager service runs a personal server
+  for this account. Run `loginctl enable-linger` once on the guest so the service and its sessions
+  survive logout, then use **Add Remote Host…** in Rex.app with `ssh://treethought@<devbox-host>`.
+  SSH is the recommended transport and uses the existing key and host configuration.
 - `mosh` is part of the target, so `mosh devbox` survives wifi drops and network changes
   instead of dropping the zellij session. Sessions persist anyway; mosh removes the reconnect
   friction.

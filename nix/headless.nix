@@ -2,6 +2,15 @@
 # does not. Imported by the devbox target alone.
 { pkgs, ... }:
 {
+  # Rex.app on the Mac connects to this personal server over SSH. There is no
+  # Linux Rex client yet, so the graphical Framework target does not install it.
+  programs.ssh = {
+    enable = true;
+    enableDefaultConfig = false;
+  };
+  programs.rex.enable = true;
+  services.rex.enable = true;
+
   home.packages = with pkgs; [
     # Headless Obsidian Sync client, so a guest can read the vault without a GUI.
     # It is a separate client to the Flatpak app on the laptop: authenticate it

@@ -71,6 +71,7 @@ Use the smallest appropriate ownership boundary:
 | --- | --- | --- |
 | Shared CLI tools, languages, fonts, shell integrations | Nix/Home Manager | `nix/packages.nix`, `nix/zsh.nix` |
 | NUR packages | Nix/Home Manager | `nix/packages.nix`, currently Crush |
+| Rex CLI and personal server on the devbox | Rex Nix flake / Home Manager | `flake.nix`, `nix/headless.nix` |
 | Flatpak desktop apps | Flathub through nix-flatpak | `nix/flatpak.nix` |
 | PipeWire / WirePlumber configuration | Nix/Home Manager | `nix/audio.nix` |
 | Fedora drivers, codecs, system services, audio engines, terminal, and native build toolchain | dnf or vendor/COPR repo | manual Fedora setup |
