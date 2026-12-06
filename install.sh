@@ -93,4 +93,8 @@ link_file polytoken/config.yaml "$HOME/.config/polytoken/config.yaml"
 # Roast: credentials come from AGW_API_KEY, so this config is tracked
 link_file roast/config.yaml "$HOME/.config/roast/config.yaml"
 
+# Rex: the key bindings. Linked rather than written by Home Manager so an edit
+# applies without a switch; `rex config reload` pushes it to a running server.
+link_file rex/init.lua "$HOME/.config/rex/init.lua"
+
 printf 'Linked dotfiles from %s\n' "$DOTFILES"
