@@ -18,6 +18,11 @@
   home.sessionVariables = {
     EDITOR = "nvim";
     DOTFILES = "$HOME/dotfiles";
+    # bluesky-social Go modules are private. This keeps `go install` off the
+    # public checksum database and proxy, which do not have them; authentication
+    # comes from the gh credential helper in git/gitconfig. Go derives
+    # GONOPROXY and GONOSUMDB from this, so one variable covers all three.
+    GOPRIVATE = "github.com/bluesky-social/*";
   };
 
   home.sessionPath = [

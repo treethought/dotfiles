@@ -1,89 +1,101 @@
 #!/usr/bin/env bash
-# Install tools that live outside Nix and dnf and keep themselves up to date.
-# Safe to re-run: existing installs are reported or updated as appropriate.
-set -euo pipefail
+# Install tools that live outside Nix and dnf.
+# Default: install only; anything already present is left alone, so a re-run is
+# cheap. Pass --update to reinstall Go-built tools at their latest release.
+# Either way, a *_VERSION variable pins that tool to a specific tag.
+set -uo pipefail
+
+update=0
+for arg in "$@"; do
+  case $arg in
+    -u | --update) update=1 ;;
+    -h | --help)
+      sed -n '2,5p' "$0"
+      exit 0
+      ;;
+    *)
+      echo "install-tools.sh: unknown argument: $arg" >&2
+      exit 2
+      ;;
+  esac
+done
 
 have() { command -v "$1" >/dev/null 2>&1; }
 
-# polytoken installs and updates itself, which a read-only Nix store path would
-# prevent. The installer verifies the release checksum and needs no root. Set
-# PT_VERSION to pin a release, or leave it to track latest.
+# Go binaries land in the user's bin directory, which home.sessionPath puts on
+# PATH on every target.
+GOBIN=${GOBIN:-$HOME/go/bin}
+export GOBIN
+
+# Only lnx is private; the rest of the bluesky-social modules are public.
+# bin/install-tools.sh inherits GOPRIVATE from the session, but set it here too so
+# the script works when invoked from a context that never sourced the session
+# environment. The pattern is broader than necessary on purpose, so a new private
+# module does not silently break.
+: "${GOPRIVATE:=github.com/bluesky-social/*}"
+export GOPRIVATE
+
+failed=
+
+# go_tool <name> <module-path>
+# @latest resolves the newest tag without an API call, which matters because the
+# repos are private and an unauthenticated releases lookup returns 404.
+go_tool() {
+  local name=$1 module=$2 want=latest
+  [ -n "${3:-}" ] && want=$3
+  if have "$name" && [ "$update" -eq 0 ] && [ "$want" = latest ]; then
+    echo "$name: $("$name" --version 2>/dev/null | head -1 || echo present)"
+    return 0
+  fi
+  echo "$name: installing ${want} with go"
+  if ! go install "$module@$want"; then
+    echo "$name: install failed" >&2
+    failed="$failed $name"
+    return 0
+  fi
+}
+
 if [ "${SKIP_POLYTOKEN:-0}" != "1" ]; then
-  if have polytoken; then
-    echo "polytoken: $(polytoken --version 2>/dev/null || echo present)"
-  else
+  if ! have polytoken || [ "$update" -eq 1 ]; then
     echo "polytoken: installing ${PT_VERSION:-latest}"
     curl -fsS https://get.polytoken.dev |
-      env PT_VERSION="${PT_VERSION:-latest}" PT_INSTALL_DIR="$HOME/.local/bin" bash
-  fi
-fi
-
-# roast is a brew cask in the Bluesky tap and also builds from source. Where
-# brew exists the cask is the package, so brew upgrade keeps it current; else it
-# is built with Go, which is what a guest has and where the binary already lives.
-# Neither path reinstalls when the version already matches the latest release,
-# so re-running this file updates; ROAST_VERSION still pins a tag.
-if [ "${SKIP_ROAST:-0}" != "1" ]; then
-  if have brew; then
-    if have roast; then
-      echo "roast: $(roast --version 2>/dev/null | head -1 || echo present)"
-    else
-      echo "roast: installing from the bluesky tap"
-      brew install --cask bluesky-social/tap/roast
-    fi
-  elif have go && have curl; then
-    # Neither the probe nor the API call may fail the run: a fresh machine has
-    # no roast yet, and a bad network should leave the tool as it was.
-    installed=
-    if have roast; then
-      installed=$(roast --version 2>/dev/null |
-        sed -n 's/^roast version \(v[0-9][^ ]*\).*/\1/p' | head -1 || true)
-    fi
-    latest=${ROAST_VERSION:-}
-    if [ -z "$latest" ]; then
-      latest=$(curl -fsSL https://api.github.com/repos/bluesky-social/roast/releases/latest 2>/dev/null |
-        sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -1 || true)
-    fi
-    if [ -n "$installed" ] && { [ -z "$latest" ] || [ "$installed" = "$latest" ]; }; then
-      echo "roast: $installed"
-    else
-      echo "roast: building ${latest:-latest} with go"
-      go install "github.com/bluesky-social/roast/cmd/roast@${latest:-latest}"
-    fi
+      env PT_VERSION="${PT_VERSION:-latest}" PT_INSTALL_DIR="$HOME/.local/bin" bash ||
+      { echo "polytoken: install failed" >&2; failed="$failed polytoken"; }
   else
-    echo "roast: skipped, needs brew or go" >&2
+    echo "polytoken: $(polytoken --version 2>/dev/null || echo present)"
   fi
 fi
 
-# diderot is a formula in the Bluesky tap and also builds from source, the same
-# way as roast. The release binary is the client (setup, doctor, ask, sessions);
-# the server's own commands ship only in the container image.
+# lnx and diderot are Go releases. The internal brew tap lnx used to come from is
+# not published, so a cask path would only fail.
+if [ "${SKIP_LNX:-0}" != "1" ]; then
+  if have go; then
+    go_tool lnx github.com/bluesky-social/lnx/cmd/lnx "${LNX_VERSION:-}"
+  else
+    echo "lnx: skipped, needs go" >&2
+  fi
+fi
+
 if [ "${SKIP_DIDEROT:-0}" != "1" ]; then
-  if have brew; then
-    if have diderot; then
-      echo "diderot: $(diderot --version 2>/dev/null | head -1 || echo present)"
-    else
-      echo "diderot: installing from the bluesky tap"
-      brew install bluesky-social/tap/diderot
-    fi
-  elif have go && have curl; then
-    installed=
-    if have diderot; then
-      installed=$(diderot --version 2>/dev/null |
-        sed -n 's/^diderot version \(v[0-9][^ ]*\).*/\1/p' | head -1 || true)
-    fi
-    latest=${DIDEROT_VERSION:-}
-    if [ -z "$latest" ]; then
-      latest=$(curl -fsSL https://api.github.com/repos/bluesky-social/diderot/releases/latest 2>/dev/null |
-        sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -1 || true)
-    fi
-    if [ -n "$installed" ] && { [ -z "$latest" ] || [ "$installed" = "$latest" ]; }; then
-      echo "diderot: $installed"
-    else
-      echo "diderot: building ${latest:-latest} with go"
-      go install "github.com/bluesky-social/diderot@${latest:-latest}"
-    fi
+  if have go; then
+    # No /cmd path: main.go sits at the module root.
+    go_tool diderot github.com/bluesky-social/diderot "${DIDEROT_VERSION:-}"
   else
-    echo "diderot: skipped, needs brew or go" >&2
+    echo "diderot: skipped, needs go" >&2
   fi
+fi
+
+# roast is a Go release like lnx and diderot, so this script owns installing and
+# updating it on every platform instead of splitting between brew and go.
+if [ "${SKIP_ROAST:-0}" != "1" ]; then
+  if have go; then
+    go_tool roast github.com/bluesky-social/roast/cmd/roast "${ROAST_VERSION:-}"
+  else
+    echo "roast: skipped, needs go" >&2
+  fi
+fi
+
+if [ -n "$failed" ]; then
+  echo "install-tools.sh: failed:$failed" >&2
+  exit 1
 fi

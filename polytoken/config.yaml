@@ -1,9 +1,9 @@
 version: 3
 defaults:
-  full: agw/gpt-5.6-sol:api(high)
+  full: agw/deepseek-v4.1-flash:api(high)
   mini: agw/deepseek-v4.1-flash:api(high)
 modelgroups:
-  "polytoken:orchestrate_facet": personal-deepseek/deepseek-flash(high)
+  "polytoken:orchestrate_facet": agw/gpt-5.6-sol:api(high)
 providers:
   anthropic:
     kind:

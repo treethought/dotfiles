@@ -8,3 +8,6 @@ ranger/bookmarks
 
 # local working note, not part of the repo
 /handoff.md
+
+# macOS Finder metadata
+.DS_Store

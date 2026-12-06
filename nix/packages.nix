@@ -48,6 +48,7 @@ in {
     git
     git-lfs
     glow
+    gcx # Grafana Cloud CLI
     jq
     just
     lazygit

@@ -1,6 +1,5 @@
 tap "bbkane/tap", trusted: true
 tap "charmbracelet/tap"
-tap "bluesky-social/tap", trusted: true
 tap "derailed/k9s", trusted: true
 tap "grafana/grafana", trusted: true
 tap "magarcia/tap"
@@ -21,7 +20,6 @@ brew "gh"
 brew "git-lfs"
 brew "glow"
 brew "herdr"
-brew "go"
 brew "goat"
 brew "jq"
 brew "just"
@@ -51,12 +49,10 @@ brew "zellij", restart_service: :changed
 brew "zoxide"
 brew "modem-dev/tap/hunk", trusted: true
 brew "datadog-labs/pack/pup", trusted: true
-brew "grafana/grafana/gcx", trusted: true
 brew "bbkane/tap/fling"
 brew "charmbracelet/tap/crush", trusted: true
 brew "derailed/k9s/k9s"
 brew "pulumi/tap/pulumi"
-brew "bluesky-social/tap/diderot", trusted: true
 
 cask "bitwarden"
 cask "font-0xproto-nerd-font"
@@ -76,8 +72,6 @@ cask "font-ubuntu-mono-nerd-font"
 cask "ghostty"
 cask "ipfs-desktop"
 cask "gas"
-cask "lnx"
 cask "nbx"
 cask "skipper"
 cask "slagctl"
-cask "bluesky-social/tap/roast"

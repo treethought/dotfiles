@@ -78,12 +78,29 @@ Use the smallest appropriate ownership boundary:
 | macOS GUI apps | Homebrew | `Brewfile` |
 | Secrets and per-machine overrides | ignored local files | `private/`, `*.private` |
 | Tools installed outside Nix and dnf that self-update | their installer, via `bin/install-tools.sh` | polytoken |
-| roast | the brew cask where brew exists, `go install` elsewhere | `bin/install-tools.sh`, `Brewfile` |
-| diderot | the brew formula where brew exists, `go install` elsewhere | `bin/install-tools.sh`, `Brewfile` |
+| lnx | `go install` from the private bluesky-social repo | `bin/install-tools.sh` |
+| roast | `go install` | `bin/install-tools.sh` |
+| diderot | `go install` | `bin/install-tools.sh` |
 
 The agent tools read their endpoint URLs from the environment (private/secrets.zsh), so a new
 machine needs `private/secrets.zsh` before crush, opencode, polytoken, or roast can reach a
 provider.
+
+### Private Go modules
+
+The `bluesky-social` Go modules are mostly public; `lnx` is private. Installing it
+needs two things:
+
+- `home.sessionVariables.GOPRIVATE = "github.com/bluesky-social/*"` in `nix/common.nix`
+  keeps the toolchain off the public checksum database and proxy, which do not have
+  the private modules. Go derives `GONOPROXY` and `GONOSUMDB` from it. The pattern is
+  broader than necessary on purpose, so a new private module does not silently break.
+- The `gh` credential helper in `git/gitconfig` supplies a token over HTTPS. Run
+  `gh auth login` on a new machine before installing `lnx`, or it fails with a 404
+  from `sum.golang.org` that reads like a missing repository rather than an
+  unauthenticated request.
+
+No `git config url.*.insteadOf` rewrite is needed; HTTPS plus the helper is enough.
 
 The package boundaries are intentional: terminal and host-integrated tools use Nix or the system package manager, while desktop applications use Flatpak where appropriate. Keep a plugin host and its plugins from the same package ecosystem when ABI compatibility matters.
 

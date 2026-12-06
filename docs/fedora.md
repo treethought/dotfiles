@@ -19,10 +19,11 @@ Hardware specifics (including the internal mic gain quirk) are in `hardware.md`.
 
 ## Tools with their own installer
 
-`bin/install-tools.sh` installs the tools that sit outside Nix and dnf and keep
-themselves up to date, currently polytoken, roast, and diderot. The dev VM
-bootstrap runs it as part of provisioning; on the laptop run it after a fresh
-install, and rerun it to update tools installed with Go.
+`bin/install-tools.sh` installs the tools that sit outside Nix and dnf. By
+default it only fills gaps, so a re-run is cheap; pass `--update` to reinstall
+the Go-built tools at their latest release. The dev VM bootstrap runs it as part
+of provisioning; on the laptop run it after a fresh install, and rerun it with
+`--update` to pull new releases.
 
 ```sh
 ./bin/install-tools.sh
