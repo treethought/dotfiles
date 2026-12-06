@@ -47,13 +47,13 @@ so several guests each get a distinct name instead of colliding on the default `
 writes `hostname = "%H-rex"`, and systemd expands `%H` to the guest's short hostname, so the name
 follows whatever `create-devbox.sh` names the guest.
 
-Enrollment needs no key and no pre-approval. Bootstrap offers it at the end of the run: it asks
-whether to fetch the sign-in link and then runs `rex server tailscale login`, whose output comes
-back over the same connection, so nothing needs a second ssh. Decline, or run without a terminal,
-and it only prints the command to run later. Re-running it prints a fresh link if the first
-expired. Enrollment happens once, because the node keeps its identity. The address is
-`https://<guest>-rex.<tailnet>.ts.net`, added in Rex.app through **Add Remote Host…** or with
-`rex hosts add`.
+Enrollment needs no key and no pre-approval. Bootstrap runs it at the end of the run: on an
+unenrolled guest it calls `rex server tailscale login` and prints the sign-in link, which comes back
+over the same connection, so nothing needs a second ssh. It asks nothing, because `--remote` streams
+the script with `bash -s` and the guest has no terminal; the command only requests a link and returns
+at once, and a re-run prints a fresh one if the first expired. Enrollment happens once, because the
+node keeps its identity. The address is `https://<guest>-rex.<tailnet>.ts.net`, added in Rex.app
+through **Add Remote Host…** or with `rex hosts add`.
 
 Do not check that name from the guest itself. A node cannot resolve its own MagicDNS name when it
 is served in userspace: `getent hosts <guest>-rex.<tailnet>.ts.net` fails on the guest that serves

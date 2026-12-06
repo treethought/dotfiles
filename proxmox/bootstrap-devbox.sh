@@ -482,11 +482,11 @@ join_tailnet() {
 }
 
 # Offer the Rex node at the end of the run. Bootstrap runs on the guest (or is
-# streamed to it), so the output reaches whoever started the script and a
-# separate ssh is not needed. Enrollment belongs to Rex: the node takes no key
-# and no pre-approval, `rex server tailscale login` prints the sign-in link, and
-# a re-run prints a fresh one, so an expired link is just another attempt.
-# Declining leaves only a reminder, which keeps a non-interactive run harmless.
+# streamed to it with `bash -s`, which gives the guest no terminal), so ask
+# nothing here: the output of `rex server tailscale login` streams back to
+# whoever started the script and a separate ssh is not needed. The command only
+# asks Tailscale for a sign-in link and returns at once, and a re-run prints a
+# fresh link, so running it on every unenrolled visit is harmless.
 rex_tailnet_note() {
   local short status
   short=$(hostname -s)
@@ -494,14 +494,10 @@ rex_tailnet_note() {
   status=$(rex server status 2>/dev/null || true)
   if printf '%s\n' "$status" | grep -q 'needs login'; then
     echo
-    echo "the rex node ($short-rex) is not enrolled yet."
-    if tty_available && ask "Show its sign-in link now?" y; then
-      rex server tailscale login 2>&1 | sed 's/^/  /'
-      echo "approve the link above, then re-run 'rex server tailscale login'"
-      echo "to print a fresh one if it expired."
-    else
-      echo "run 'rex server tailscale login' on the guest to get the link."
-    fi
+    echo "the rex node ($short-rex) is not enrolled yet:"
+    rex server tailscale login 2>&1 | sed 's/^/  /' || true
+    echo "approve the link above. Enrollment is kept, so this happens once;"
+    echo "re-run the command if the link expires."
   elif printf '%s\n' "$status" | grep -q "$short-rex"; then
     echo
     echo "rex is reachable at https://$short-rex.<tailnet>.ts.net"
