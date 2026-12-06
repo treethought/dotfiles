@@ -481,6 +481,33 @@ join_tailnet() {
   rm -f "$log"
 }
 
+# Offer the Rex node at the end of the run. Bootstrap runs on the guest (or is
+# streamed to it), so the output reaches whoever started the script and a
+# separate ssh is not needed. Enrollment belongs to Rex: the node takes no key
+# and no pre-approval, `rex server tailscale login` prints the sign-in link, and
+# a re-run prints a fresh one, so an expired link is just another attempt.
+# Declining leaves only a reminder, which keeps a non-interactive run harmless.
+rex_tailnet_note() {
+  local short status
+  short=$(hostname -s)
+  have rex || return 0
+  status=$(rex server status 2>/dev/null || true)
+  if printf '%s\n' "$status" | grep -q 'needs login'; then
+    echo
+    echo "the rex node ($short-rex) is not enrolled yet."
+    if tty_available && ask "Show its sign-in link now?" y; then
+      rex server tailscale login 2>&1 | sed 's/^/  /'
+      echo "approve the link above, then re-run 'rex server tailscale login'"
+      echo "to print a fresh one if it expired."
+    else
+      echo "run 'rex server tailscale login' on the guest to get the link."
+    fi
+  elif printf '%s\n' "$status" | grep -q "$short-rex"; then
+    echo
+    echo "rex is reachable at https://$short-rex.<tailnet>.ts.net"
+  fi
+}
+
 # gh has to be authenticated, so registering the key is opt-in.
 register_git_key() {
   local pub="$HOME/.ssh/id_ed25519.pub"
@@ -672,5 +699,8 @@ if [ "$SETUP_SECRETS" = "1" ] && [ ! -r "$secrets_dest" ]; then
   echo "note: $secrets_dest is missing; copy it from the workstation for the"
   echo "      agent tools to reach a provider"
 fi
+
+# Last, so the server installed by the flake above is there to report on.
+rex_tailnet_note
 
 echo "done: $(hostname -s) is on $TARGET"

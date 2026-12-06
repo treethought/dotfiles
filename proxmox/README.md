@@ -34,6 +34,32 @@ connect:
 The tailnet form appears only once MagicDNS resolves it, so a run with `SETUP_TAILSCALE=0` shows
 the address alone.
 
+## Rex on a guest
+
+The guest runs a Rex server, and that server carries **its own** Tailscale node on top of the
+host's. The two are independent: Rex's node lives inside the server process, needs no `tailscaled`
+or `tailscale0` interface, and authenticates with a saved login of its own. So the Mac reaches Rex
+over the tailnet even when both the Mac and the guest are signed in to a different Tailscale
+account than the one that enrolled Rex's node.
+
+The node is named `<guest>-rex` (`devbox-rex`), the same convention Rex.app uses for its own node,
+so several guests each get a distinct name instead of colliding on the default `rex`. `nix/headless.nix`
+writes `hostname = "%H-rex"`, and systemd expands `%H` to the guest's short hostname, so the name
+follows whatever `create-devbox.sh` names the guest.
+
+Enrollment needs no key and no pre-approval. Bootstrap offers it at the end of the run: it asks
+whether to fetch the sign-in link and then runs `rex server tailscale login`, whose output comes
+back over the same connection, so nothing needs a second ssh. Decline, or run without a terminal,
+and it only prints the command to run later. Re-running it prints a fresh link if the first
+expired. Enrollment happens once, because the node keeps its identity. The address is
+`https://<guest>-rex.<tailnet>.ts.net`, added in Rex.app through **Add Remote Host…** or with
+`rex hosts add`.
+
+Do not check that name from the guest itself. A node cannot resolve its own MagicDNS name when it
+is served in userspace: `getent hosts <guest>-rex.<tailnet>.ts.net` fails on the guest that serves
+it, while `tailscale ping <guest>-rex` succeeds and the HTTPS endpoint answers. Use another machine
+on the tailnet, or an IP-pinned request, to test it.
+
 ## Updating a guest
 
 ```sh

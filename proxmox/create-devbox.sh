@@ -61,14 +61,20 @@ CIUPGRADE=${CIUPGRADE:-0}          # 1 lets cloud-init upgrade packages on first
 
 # A destroyed guest leaves its device registered in the tailnet, and Tailscale
 # then hands the replacement a -1 suffix, so the guest name and the DNS name
-# diverge. Refuse to start in that case instead of creating a confusing guest.
+# diverge. The Rex server enrolls a second node named <guest>-rex, which has the
+# same problem, so both names are checked. Refuse to start in that case instead
+# of creating a confusing guest.
 check_tailnet_name() {
   [ "${SETUP_TAILSCALE:-}" = "0" ] && return 0
   command -v tailscale >/dev/null 2>&1 || return 0
-  tailscale status 2>/dev/null | awk '{print $2}' | grep -qx "$NAME" || return 0
-  die "the tailnet still has a device named $NAME (removed guests stay registered).
-  Remove it at https://login.tailscale.com/admin/machines and re-run, or pick
-  another name; otherwise the guest joins as $NAME-1 and the names diverge."
+  local device
+  for device in "$NAME" "$NAME-rex"; do
+    tailscale status 2>/dev/null | awk '{print $2}' | grep -qx "$device" || continue
+    die "the tailnet still has a device named $device (removed guests stay
+  registered). Remove it at https://login.tailscale.com/admin/machines and
+  re-run, or pick another name; otherwise the guest joins as $device-1 and the
+  names diverge."
+  done
 }
 check_tailnet_name
 
@@ -111,6 +117,12 @@ if [ -n "$NODE" ]; then
   else
     echo "  (tailnet name $NAME will resolve after it joins: ssh ${CIUSER}@${NAME})"
   fi
+  # The Rex server enrolls its own node, named after the guest. Approve it with
+  # `rex server tailscale login` on the guest.
+  echo
+  echo "rex:"
+  echo "  rex server tailscale login     # on the guest, to print the sign-in link"
+  echo "  then add https://${NAME}-rex.<tailnet>.ts.net in Rex.app (Add Remote Host...)"
   exit "$rc"
 fi
 
