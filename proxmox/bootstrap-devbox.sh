@@ -186,15 +186,17 @@ if [ "$SETUP_OBSIDIAN" = "ask" ]; then
   fi
 fi
 
-if [ "$SETUP_KEY" = "0" ]; then
-  SETUP_GH=0 # nothing to register
-elif [ "$SETUP_GH" = "ask" ]; then
-  if ask "Register this key with GitHub via gh?" n; then SETUP_GH=1; else SETUP_GH=0; fi
+if [ "$SETUP_GH" = "ask" ]; then
+  if ask "Sign this guest in to GitHub? (needed for the private lnx module)" n; then
+    SETUP_GH=1
+  else
+    SETUP_GH=0
+  fi
 fi
 
 # Say what was decided, so a default taken by pressing enter is visible.
 onoff() { [ "$1" = "1" ] && echo yes || echo no; }
-echo "decisions: ssh key $(onoff "$SETUP_KEY"), tailnet $(onoff "$SETUP_TAILSCALE"), secrets $(onoff "$SETUP_SECRETS"), aws $(onoff "$SETUP_AWS"), agents $(onoff "$SETUP_AGENTS"), repos $(onoff "$SETUP_REPOS"), git $(onoff "$SETUP_GIT"), dnf $(onoff "$SETUP_DNF"), obsidian $(onoff "$SETUP_OBSIDIAN"), gh key $(onoff "$SETUP_GH")"
+echo "decisions: ssh key $(onoff "$SETUP_KEY"), tailnet $(onoff "$SETUP_TAILSCALE"), secrets $(onoff "$SETUP_SECRETS"), aws $(onoff "$SETUP_AWS"), agents $(onoff "$SETUP_AGENTS"), repos $(onoff "$SETUP_REPOS"), git $(onoff "$SETUP_GIT"), dnf $(onoff "$SETUP_DNF"), obsidian $(onoff "$SETUP_OBSIDIAN"), github sign-in $(onoff "$SETUP_GH")"
 
 # --remote streams this file to the guest instead of running it here. Answers
 # already collected are passed as variables, so the guest side never prompts.
@@ -365,12 +367,11 @@ if ! git pull --ff-only; then
 fi
 
 # Generate the shell profile and packages, then link the plain config files.
+# The tools install runs further down instead, once the GitHub sign-in it needs
+# for lnx has happened.
 echo "applying the $TARGET target"
 nix run home-manager/master -- switch --flake ".#$TARGET"
 ./install.sh
-if [ -x bin/install-tools.sh ]; then
-  bin/install-tools.sh
-fi
 
 # Ghostty sends TERM=xterm-ghostty, and zsh resolves terminfo while the session
 # is still starting, before ~/.terminfo is consulted. Without an entry in the
@@ -427,6 +428,42 @@ setup_ssh_key() {
   [ -f "$HOME/.ssh/id_ed25519" ] && return
   echo "generating an ssh key for this guest"
   ssh-keygen -q -t ed25519 -N '' -C "$(hostname -s)-$(date +%F)" -f "$HOME/.ssh/id_ed25519"
+}
+
+# A guest has no browser, so `gh auth login --web` is the only sign-in that
+# works there: it prints a device code and a URL to open on another machine and
+# polls, with no local callback to forward. Without this the credential helper
+# in ~/.gitconfig has no token, and lnx cannot clone its private repository.
+# GH_TOKEN skips the prompt when a token is already at hand.
+github_signin() {
+  if ! have gh; then
+    echo "gh is not on PATH; skipping the GitHub sign-in (lnx will not install)" >&2
+    return 0
+  fi
+  if gh auth status >/dev/null 2>&1; then
+    echo "gh is already signed in as $(gh api user --jq .login 2>/dev/null || echo unknown)"
+    return 0
+  fi
+  if [ -n "${GH_TOKEN:-}" ]; then
+    printf '%s' "$GH_TOKEN" | gh auth login --with-token
+    return
+  fi
+  echo
+  echo "signing in to GitHub. Open the URL below on a machine with a browser"
+  echo "and enter the one-time code it shows; this machine waits for it."
+  # Not redirected: the code and URL are the whole point, and a pipe would
+  # hide them in a log nobody is watching.
+  gh auth login --hostname github.com --git-protocol https --web --skip-ssh-key </dev/null
+}
+
+# Install the tools that live outside Nix and dnf. A failure here is reported
+# but does not abort the run: lnx alone fails without a GitHub sign-in, and
+# that should not cost the tailnet, the key, and the repositories below.
+install_tools() {
+  if [ -x "$DIR/bin/install-tools.sh" ]; then
+    "$DIR/bin/install-tools.sh" ||
+      echo "some tools did not install; re-run $DIR/bin/install-tools.sh after fixing the cause" >&2
+  fi
 }
 
 # Install Tailscale when missing, then join. Without TS_AUTHKEY it prints a
@@ -682,8 +719,17 @@ if [ "$SETUP_KEY" = "1" ]; then
   setup_ssh_key
 fi
 [ "$SETUP_GIT" = "1" ] && setup_git_identity
+# The flake above put gh on PATH, so the sign-in waits until here. It runs
+# whether or not the key was installed: the token is what lnx needs, and that
+# works with no key at all.
+if [ "$SETUP_GH" = "1" ]; then
+  github_signin
+  # Only worth trying once signed in, and it still needs the public-key scope,
+  # which the default sign-in does not request.
+  [ "$SETUP_KEY" = "1" ] && register_git_key
+fi
+install_tools
 [ "$SETUP_TAILSCALE" = "1" ] && join_tailnet
-[ "$SETUP_GH" = "1" ] && register_git_key
 [ "$SETUP_REPOS" = "1" ] && clone_repos
 [ "$SETUP_OBSIDIAN" = "1" ] && setup_obsidian
 
