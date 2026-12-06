@@ -314,12 +314,16 @@ if have cloud-init; then
 fi
 
 # The cloud image ships curl but not git, and cloud-init gives the user
-# passwordless root, so install what the rest of this needs.
-if ! have git || ! have curl; then
-  echo "installing git and curl"
-  sudo dnf install -y git curl
+# passwordless root, so install what the rest of this needs. gcc is here because
+# install-tools.sh builds lnx with `go install`, and parts of its dependency tree
+# use cgo, which needs a C compiler on the host. A Nix gcc would carry a libc
+# that does not match the system's, so this one belongs to dnf.
+if ! have git || ! have curl || ! have gcc; then
+  echo "installing git, curl and the C compiler"
+  sudo dnf install -y git curl gcc
 fi
 have git || die "git is still missing; install it with dnf and re-run"
+have gcc || echo "warning: gcc is still missing; go install tools that use cgo will fail" >&2
 
 # The image's packages are frozen at provisioning, because cloud-init upgrading
 # them on first boot bought waiting and lock contention, so this is the only

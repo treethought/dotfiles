@@ -44,14 +44,26 @@ failed=
 # @latest resolves the newest tag without an API call, which matters because the
 # repos are private and an unauthenticated releases lookup returns 404.
 go_tool() {
-  local name=$1 module=$2 want=latest
+  local name=$1 module=$2 want=latest out rc
   [ -n "${3:-}" ] && want=$3
   if have "$name" && [ "$update" -eq 0 ] && [ "$want" = latest ]; then
     echo "$name: $("$name" --version 2>/dev/null | head -1 || echo present)"
     return 0
   fi
   echo "$name: installing ${want} with go"
-  if ! go install "$module@$want"; then
+  out=$(go install "$module@$want" 2>&1)
+  rc=$?
+  [ -n "$out" ] && printf '%s\n' "$out" >&2
+  if [ "$rc" -ne 0 ]; then
+    # cgo failures name the compiler rather than the missing package, and the
+    # tool that needs one is not obvious from a wall of download lines.
+    if printf '%s' "$out" | grep -qi 'cgo\|C compiler'; then
+      if [ "$(uname -s)" = Darwin ]; then
+        echo "$name: needs a C compiler; install the Xcode command line tools" >&2
+      else
+        echo "$name: needs a C compiler; sudo dnf install -y gcc" >&2
+      fi
+    fi
     echo "$name: install failed" >&2
     failed="$failed $name"
     return 0

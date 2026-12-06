@@ -16,6 +16,14 @@ Hardware specifics (including the internal mic gain quirk) are in `hardware.md`.
 - `tuned` / `tuned-ppd` for power management.
 - Linuxbrew prerequisites, if Homebrew is used at all: the `development-tools` group plus
   `procps-ng`, `curl`, and `file`. Most portable CLI tools stay in Nix.
+- `gcc`, for the `go install` tools. Some of lnx's dependency tree uses cgo, which
+  needs a C compiler on the host, and installing gcc from Nix instead would give it a
+  libc that does not match the system's. The devbox bootstrap installs this itself;
+  on the laptop it is the one manual step:
+
+  ```sh
+  sudo dnf install -y gcc
+  ```
 
 ## Tools with their own installer
 

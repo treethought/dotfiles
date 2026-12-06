@@ -99,6 +99,7 @@ fpaste
 fprintd-pam
 fuse
 fwupd
+gcc
 gh
 ghostscript
 git
