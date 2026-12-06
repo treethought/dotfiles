@@ -50,11 +50,15 @@ REPO_HOME=${REPO_HOME:-$REPO_HOME_DEFAULT}
 
 die() { echo "error: $*" >&2; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
+# This runs from the workstation, not the node: with -J, the local ssh verifies
+# the guest's host key, and a rebuilt guest is always one it has not seen.
+BOOTSTRAP_SSH_OPTS="-o BatchMode=yes -o StrictHostKeyChecking=accept-new"
 remote_ssh() {
-  if [ -n "$JUMP_HOST" ]; then ssh -J "$JUMP_HOST" "$REMOTE" "$@"; else ssh "$REMOTE" "$@"; fi
+  if [ -n "$JUMP_HOST" ]; then ssh -J "$JUMP_HOST" $BOOTSTRAP_SSH_OPTS "$REMOTE" "$@"; else ssh $BOOTSTRAP_SSH_OPTS "$REMOTE" "$@"; fi
 }
 remote_scp() {
-  if [ -n "$JUMP_HOST" ]; then scp -o "ProxyJump=$JUMP_HOST" "$@"; else scp "$@"; fi
+  if [ -n "$JUMP_HOST" ]; then scp -o "ProxyJump=$JUMP_HOST" -o BatchMode=yes -o StrictHostKeyChecking=accept-new "$@"
+  else scp -o BatchMode=yes -o StrictHostKeyChecking=accept-new "$@"; fi
 }
 
 # Answers come from variables when set, else a prompt when a terminal exists,

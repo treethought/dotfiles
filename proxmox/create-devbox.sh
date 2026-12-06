@@ -83,6 +83,13 @@ if [ -z "$NODE" ] && ! command -v qm >/dev/null 2>&1; then
   NODE=$DEFAULT_NODE
 fi
 
+# A guest is built from scratch each time, so its host key is one this machine
+# has never seen. BatchMode turns the unknown-key prompt into a failure, which
+# is what made the wait below time out against a guest that was already up and
+# answering. Accept a key on first sight instead: destroy-devbox.sh removes it
+# again, and a *changed* key for a known host is still refused.
+SSH_OPTS="-o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new"
+
 # Wrapper mode: hand this file to the node, then continue against the guest.
 if [ -n "$NODE" ]; then
   [ -f "$0" ] || die "NODE=... needs this script as a file; run it from the repo"
@@ -100,10 +107,10 @@ if [ -n "$NODE" ]; then
   [ -n "$guest_ip" ] || die "the node reported no guest address; run bootstrap-devbox.sh by hand"
   echo "waiting for ssh on $guest_ip through $NODE"
   for _ in $(seq 1 60); do
-    ssh -J "$NODE" -o BatchMode=yes -o ConnectTimeout=5 "$guest_ip" true >/dev/null 2>&1 && break
+    ssh -J "$NODE" $SSH_OPTS "$guest_ip" true >/dev/null 2>&1 && break
     sleep 5
   done
-  ssh -J "$NODE" -o BatchMode=yes -o ConnectTimeout=5 "$guest_ip" true >/dev/null 2>&1 ||
+  ssh -J "$NODE" $SSH_OPTS "$guest_ip" true >/dev/null 2>&1 ||
     die "the guest reported $guest_ip, but ssh did not become ready through $NODE within 5 minutes"
   JUMP_HOST=$NODE "$(dirname "$0")/bootstrap-devbox.sh" --remote "$guest_ip"
   rc=$?
