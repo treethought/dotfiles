@@ -4,11 +4,12 @@
 #   NODE=root@pve ./proxmox/destroy-devbox.sh devbox2
 #   NODE=root@pve ./proxmox/destroy-devbox.sh 202
 #
-# The cleanup has to happen while the guest still runs, so it goes first: the
-# tailnet logout and the Obsidian unlink are unconditional, and deleting the
-# guest's registered key from the GitHub account is asked for and defaults to
-# no, because it touches the account rather than the guest. Then the VM is
-# destroyed with --purge, which also drops it from backup jobs and replication.
+# The cleanup has to happen while the guest still runs, so it goes first: both
+# tailnet nodes (the guest's and the Rex server's own) and the Obsidian unlink
+# are unconditional, and deleting the guest's registered key from the GitHub
+# account is asked for and defaults to no, because it touches the account rather
+# than the guest. Then the VM is destroyed with --purge, which also drops it from
+# backup jobs and replication.
 set -euo pipefail
 
 TARGET=${1:-}
@@ -81,6 +82,18 @@ if [ -n "$GUEST_IP" ] && [ "$SETUP_TAILSCALE" != "0" ]; then
     echo "logged out; remove the device in the tailnet admin console to free the name"
   else
     echo "could not log out of the tailnet; remove the device in the admin console" >&2
+  fi
+
+  # The Rex server carries a second, independent tailnet node named <guest>-rex.
+  # `rex server tailscale logout` clears its saved login, so the device stops
+  # presenting a key. Like the node above it stays registered as offline, so the
+  # console is still where the name is freed; create-devbox.sh refuses to reuse
+  # a name while either device is still there.
+  if ssh -o BatchMode=yes "$CIUSER@$GUEST_IP" \
+    '$HOME/.nix-profile/bin/rex server tailscale logout' >/dev/null 2>&1; then
+    echo "signed the rex node out; remove ${HOSTNAME:-$NAME}-rex in the admin console too"
+  else
+    echo "could not sign the rex node out; it stays registered until removed in the console" >&2
   fi
 fi
 

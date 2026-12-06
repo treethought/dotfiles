@@ -125,11 +125,16 @@ address is only reachable from the node; `update-devbox.sh` discovers that fallb
 ./proxmox/destroy-devbox.sh 202
 ```
 
-The cleanup runs before the VM goes away, because it needs the guest alive: `tailscale logout` and
-`ob sync-unlink` inside the guest, then `qm destroy --purge`, which also drops the VM from backup
-jobs and replication. Both cleanup steps run without asking; `SETUP_TAILSCALE=0` and
-`SETUP_OBSIDIAN=0` skip them. Unlinking only matters if the disks survive (a stopped VM, or a backup
-taken first), and the device stays in Obsidian's version history either way.
+The cleanup runs before the VM goes away, because it needs the guest alive: `tailscale logout`,
+`rex server tailscale logout` and `ob sync-unlink` inside the guest, then `qm destroy --purge`, which
+also drops the VM from backup jobs and replication. The cleanup steps run without asking;
+`SETUP_TAILSCALE=0` and `SETUP_OBSIDIAN=0` skip them. Unlinking only matters if the disks survive (a
+stopped VM, or a backup taken first), and the device stays in Obsidian's version history either way.
+
+Both tailnet devices need removing from the admin console afterwards. `tailscale logout` and
+`rex server tailscale logout` revoke the node keys, but a device stays registered as offline and the
+CLI has no verb to delete it, so the name is only free once it is removed there. `create-devbox.sh`
+checks both `<guest>` and `<guest>-rex` and refuses to reuse a name while either is still present.
 
 The guest's entry is also dropped from `~/.ssh/known_hosts` on the machine that runs the script: the
 address is handed out again, and a rebuilt guest has a new host key, so the old entry only produces
