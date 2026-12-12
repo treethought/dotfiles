@@ -131,14 +131,15 @@ repository tracks current stable (1.106.x at the time of writing).
 sudo dnf install -y 'dnf-command(config-manager)'
 sudo dnf config-manager addrepo --overwrite \
   --from-repofile=https://pkgs.tailscale.com/stable/fedora/tailscale.repo
-sudo dnf install -y tailscale
+sudo dnf install -y --disablerepo='fedora*' --repo=tailscale-stable tailscale
+sudo systemctl daemon-reload
 sudo systemctl enable --now tailscaled
 ```
 
 The quotes around `dnf-command(config-manager)` are required: unquoted, the parentheses are a bash
 syntax error, so a copy-paste of the bare form fails before dnf is reached.
 
-The `.repo` file carries its own signing key, so no separate import step is needed. Two details
+The `.repo` file carries its own signing key, so no separate import step is needed. Details that
 differ from the obvious spelling:
 
 - Fedora 41 and newer ship dnf5, whose form is `addrepo --from-repofile=`; the older
@@ -146,6 +147,13 @@ differ from the obvious spelling:
   (`dnf-command(config-manager)`), which a minimal Cloud Base image does not have, hence the
   first line.
 - `--overwrite` makes a re-run safe when the repo file is already present.
+- `--disablerepo='fedora*' --repo=tailscale-stable` forces the vendor build. Without it, a machine
+  that already has the distro package *unupdates* instead: dnf sees the installed 1.98.8 as newer
+  than some vendor builds and leaves it in place, or silently picks whichever has the higher
+  version. This is the step that actually replaces a distro install.
+- `daemon-reload` before `enable`: right after install or replace, the manager can still hold the
+  previous unit set, and `enable --now` fails with `Unit tailscaled.service not found` even though
+  the file is on disk.
 
 This is what `tailscale.com/install.sh` already does on Fedora: it installs that plugin, adds that
 repository, installs the package, and enables `tailscaled`. Writing the steps out is not a change

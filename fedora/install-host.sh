@@ -77,13 +77,30 @@ step "Tailscale (own repository, not Fedora's)"
 # connections below client 1.98.10, so the distro build joins the tailnet and
 # then cannot reach the hosts that matter. The vendor repository tracks current
 # stable. See docs/fedora.md for the full explanation.
-if rpm -q tailscale >/dev/null 2>&1; then
-    echo "  already installed"
+#
+# A Fedora build already installed from the distro repository has to be
+# replaced, not just skipped: it is the wrong version and the reason this
+# section exists. Installing from the vendor repo with the fedora repos
+# disabled is what does the swap, while leaving the vendor repo as the source
+# for every later upgrade.
+tailscale_repo=tailscale-stable
+if rpm -q --qf '%{VERSION}' tailscale 2>/dev/null |
+    awk -F. '{ exit !($1 > 1 || ($1 == 1 && ($2 > 98 || ($2 == 98 && $3 >= 10)))) }'; then
+    echo "  already installed at a usable version"
 else
     run dnf install -y 'dnf-command(config-manager)'
     run dnf config-manager addrepo --overwrite \
         --from-repofile=https://pkgs.tailscale.com/stable/fedora/tailscale.repo
+    run dnf install -y \
+        --disablerepo='fedora*' \
+        --repo="$tailscale_repo" tailscale
 fi
+
+# The vendor package's %post only runs `systemd_post`, which enables a unit on
+# a fresh install but does not reload the manager. Starting it here fails with
+# "Unit tailscaled.service not found" while the manager still has the old unit
+# set cached, which is the symptom to expect on a machine that just installed
+# or replaced the package.
 
 step "Host packages"
 # Grouped so a failure names the part that broke.
@@ -113,7 +130,14 @@ run dnf install -y \
     flatpak
 
 step "Enabling Tailscale"
-run systemctl enable --now tailscaled
+# daemon-reload first: on a machine that just installed or replaced the package
+# the manager may still hold the previous unit set, and `enable --now` then
+# fails with "Unit tailscaled.service not found" even though the file is on
+# disk. It is also why an error here does not abort the script.
+run systemctl daemon-reload
+if ! run systemctl enable --now tailscaled; then
+    echo "  could not start tailscaled; run 'systemctl daemon-reload && systemctl enable --now tailscaled'" >&2
+fi
 
 step "Done"
 cat <<'EOF'
