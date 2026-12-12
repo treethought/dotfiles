@@ -93,7 +93,8 @@ fi
 step "Host packages"
 # Grouped so a failure names the part that broke.
 #
-#   zsh                 the login shell; must live outside /nix so the account
+#   zsh                 the login shell, and the last step makes it the account's
+#                       login shell too; must live outside /nix so the account
 #                       still logs in if the store is unmounted
 #   git curl gcc make   needed before Nix exists; gcc is also the cgo compiler
 #                       for the `go install` tools, and a Nix gcc would carry a
@@ -125,6 +126,41 @@ step "Enabling Tailscale"
 run systemctl daemon-reload
 if ! run systemctl enable --now tailscaled; then
     echo "  could not start tailscaled; run 'systemctl daemon-reload && systemctl enable --now tailscaled'" >&2
+fi
+
+step "Login shell"
+# zsh is installed above because it is meant to be the account's login shell,
+# and the install alone does not make it one. Without this the account keeps
+# whatever the installer left, which on Fedora KDE is bash: every session then
+# skips nix/zsh.nix, so PATH, the session variables, and the aliases never load.
+#
+# The account to change is the one that invoked sudo, not the one running this
+# script. `id -un` would return root here, which is the mistake to avoid.
+#
+# The system zsh is used rather than the Nix one on purpose: a login shell in
+# /nix cannot log the account in if the store is unmounted. It is already listed
+# in /etc/shells by the package.
+login_shell=/usr/bin/zsh
+if [ -z "${SUDO_USER:-}" ]; then
+    echo "  no SUDO_USER, so the account to change is unknown; skipping." >&2
+    echo "  run: chsh -s $login_shell <user>" >&2
+elif [ ! -x "$login_shell" ]; then
+    echo "  $login_shell is missing; skipping. The zsh package install may have failed." >&2
+else
+    # Read the shell field straight out of /etc/passwd rather than using
+    # getent, so a missing or misbehaving getent cannot leave `current` empty
+    # and make this step re-run chsh on a machine that is already correct.
+    current=$(awk -F: -v u="$SUDO_USER" '$1 == u { print $7; exit }' /etc/passwd)
+    if [ -z "$current" ]; then
+        echo "  cannot read the login shell for $SUDO_USER; skipping." >&2
+    elif [ "$current" = "$login_shell" ]; then
+        echo "  $SUDO_USER already uses $login_shell"
+    else
+        # chsh does not ask for a password when it is already running as root.
+        run chsh -s "$login_shell" "$SUDO_USER" ||
+            echo "  could not change the login shell; run 'chsh -s $login_shell $SUDO_USER'" >&2
+        echo "  $SUDO_USER: $current -> $login_shell (takes effect at the next login)"
+    fi
 fi
 
 step "Done"

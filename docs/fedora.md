@@ -51,7 +51,7 @@ What it adds, and why each thing is dnf's rather than Nix's:
 | RPM Fusion | Codecs, `ffmpeg`, and the Intel media drivers live there, not in Fedora's own repos. |
 | `ghostty` | Not packaged in Fedora; comes from the `scottames/ghostty` COPR. Nix supplies only its terminfo entry, because you SSH *from* Ghostty. |
 | `tailscale` | From Tailscale's own repository, for the version reason in [Tailscale](#tailscale). |
-| `zsh` | The login shell is set with `chsh`, and a Nix zsh in `/nix` cannot log the account in if the store is ever unmounted. |
+| `zsh` | Installed here and then set as the invoking user's login shell by the final step. The install alone is not enough: Fedora KDE leaves the account on bash, and every session then skips `nix/zsh.nix`, so PATH, the session variables, and the aliases never load. The system zsh is used rather than the Nix one because a login shell in `/nix` cannot log the account in if the store is ever unmounted. |
 | `git`, `curl`, `gcc`, `make` | Needed before Nix exists. `gcc` also compiles the cgo parts of the `go install` tools; a Nix gcc would carry a libc that does not match the system's. |
 | `pipewire-jack-audio-connection-kit` | Lets JACK clients connect. PipeWire, its PulseAudio and ALSA layers, and WirePlumber already ship with Fedora KDE. |
 | `tuned`, `tuned-ppd` | Power management. `tuned` is Fedora's adaptive tuning daemon; `tuned-ppd` is the compatibility layer that keeps `power-profiles-daemon` clients working, which is what the desktop's power UI talks to. |
