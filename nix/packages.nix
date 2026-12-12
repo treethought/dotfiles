@@ -1,4 +1,4 @@
-# Everything installed by Nix. Add a name, then: home-manager switch --flake ~/dotfiles#framework
+# Everything installed by Nix. Add a name, then: home-manager switch --flake ~/dotfiles#laptop
 # Find names with: nix search nixpkgs <name>
 # fzf, starship and zoxide are installed via nix/zsh.nix (programs.*).
 {pkgs, ...}: let

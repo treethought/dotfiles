@@ -13,18 +13,56 @@ Personal cross-platform shell, editor, terminal, and development configuration. 
 
 ## Setup
 
-Clone the repository, recreate ignored private files for the machine, apply the relevant Home Manager target, and run `install.sh` for plain configuration links.
+Three commands on a new machine. `bin/bootstrap-nix.sh` installs Nix and a
+`home-manager` from this flake's own locked inputs, then applies the target and
+links the configuration files.
 
 ```sh
 git clone git@github.com:treethought/dotfiles.git "$HOME/dotfiles"
 cd "$HOME/dotfiles"
-./install.sh
+./bin/bootstrap-nix.sh --switch
 ```
 
-The current primary Home Manager target is `framework`; `mac` and `devbox` are the secondary targets, the latter for a headless Fedora VM:
+`--switch` picks `workstation` on Linux and `mac` on macOS. The Framework laptop
+is the one exception, because it imports chassis-specific workarounds:
 
 ```sh
-home-manager switch --flake ~/dotfiles#framework
+./bin/bootstrap-nix.sh --switch --target laptop
+```
+
+Then recreate the ignored private files. They never travel with a clone, so each
+machine needs its own copy before the agent tools can reach a provider:
+
+```sh
+ls private/          # secrets.zsh, aws/, repos.txt  (see "Secrets" below)
+```
+
+`bin/bootstrap-nix.sh` prints what is missing. A clone with no `private/` still
+switches and links; it just has no provider URLs, and `install.sh` skips the
+links whose sources are absent.
+
+Two steps live outside the Nix layer and on Fedora are needed before
+`install-tools.sh` can build `lnx`:
+
+```sh
+sudo dnf install -y gcc     # cgo dependency; a Nix gcc would carry the wrong libc
+./bin/install-tools.sh      # polytoken, lnx, diderot, roast
+```
+
+## Targets
+
+| Target | Machine |
+| --- | --- |
+| `workstation` | A Fedora desktop |
+| `laptop` | The Framework 13: a workstation plus its chassis workarounds |
+| `mac` | The work Mac |
+| `devbox` | A headless Fedora VM on the Proxmox host |
+
+Apply one directly when it is already set up:
+
+```sh
+home-manager switch --flake ~/dotfiles#workstation
+home-manager switch --flake ~/dotfiles#laptop
 home-manager switch --flake ~/dotfiles#mac
 home-manager switch --flake ~/dotfiles#devbox
 ```
@@ -39,7 +77,7 @@ On the machine where you edit, the files are already in place. Anywhere else, pu
 
 ```sh
 git pull --ff-only                      # on a machine that is not where you edit
-home-manager switch --flake ~/dotfiles#framework
+home-manager switch --flake ~/dotfiles#laptop
 ./install.sh                            # only when the set of linked paths changed
 bin/install-tools.sh                    # polytoken, lnx, diderot, roast
 bin/install-tools.sh --update           # same, pulling new releases
@@ -72,7 +110,7 @@ To do it by hand, and then commit the lock:
 
 ```sh
 nix flake update
-home-manager switch --flake ~/dotfiles#framework
+home-manager switch --flake ~/dotfiles#laptop
 git add flake.lock && git commit -m "update flake inputs"
 ```
 
@@ -106,7 +144,8 @@ A guest's kernel only changes with `--dnf`, and a new kernel needs a reboot befo
 | --- | --- |
 | Portable user packages and shell integrations | `nix/packages.nix`, `nix/zsh.nix` |
 | Shared and platform-specific Home Manager settings | `nix/common.nix`, `nix/fedora.nix`, `nix/darwin.nix` |
-| Desktop-only modules (needs a display) | `nix/desktop.nix`, `nix/fonts.nix`, `nix/audio.nix` |
+| Cross-platform graphical applications | `nix/apps.nix` |
+| Fedora desktop modules | `nix/desktop.nix`, `nix/fonts.nix`, `nix/audio.nix` |
 | Linux desktop applications | `nix/flatpak.nix` |
 | PipeWire / WirePlumber configuration | `nix/audio.nix` |
 | Niri compositor and DMS desktop appearance | `niri/`, `dms/`, `install.sh` |

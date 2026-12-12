@@ -27,13 +27,13 @@ Read `README.md`, `docs/fedora.md`, `docs/proxmox.md`, and `docs/hardware.md` fo
 On Fedora, the primary Home Manager target is:
 
 ```sh
-home-manager switch --flake ~/dotfiles#framework
+home-manager switch --flake ~/dotfiles#laptop
 ```
 
 Build without activating:
 
 ```sh
-home-manager build --flake ~/dotfiles#framework
+home-manager build --flake ~/dotfiles#laptop
 ```
 
 On the Mac, the intended target is `#mac`, but the Mac migration is not complete.
@@ -42,7 +42,7 @@ On the Mac, the intended target is `#mac`, but the Mac migration is not complete
 
 ### Applying the configuration
 
-Clone the repository, recreate ignored private files for the machine, apply the relevant Home Manager target, and run `install.sh` for plain configuration links. The current primary target is `framework`; `mac` is the Mac target and `devbox` is a headless Fedora VM on the Proxmox host.
+Clone the repository, recreate ignored private files for the machine, apply the relevant Home Manager target, and run `install.sh` for plain configuration links. The targets are `laptop` (the Framework 13, which adds its chassis workarounds), `workstation` (any other Fedora desktop), `mac`, and `devbox` (a headless Fedora VM on the Proxmox host).
 
 The installer backs up an existing destination with a timestamp before creating a symlink. It manages tmux, Starship, Neovim, Ranger, Git, Ghostty, Zellij, Crush, and PolyToken. Home Manager, not `install.sh`, manages `~/.zshrc`.
 
@@ -70,8 +70,11 @@ Use the smallest appropriate ownership boundary:
 | Software | Source | File or command |
 | --- | --- | --- |
 | Shared CLI tools, languages, fonts, shell integrations | Nix/Home Manager | `nix/packages.nix`, `nix/zsh.nix` |
+| Applications you launch | Nix/Home Manager | `nix/apps.nix` |
 | NUR packages | Nix/Home Manager | `nix/packages.nix`, currently Crush |
-| Rex CLI and personal server on the devbox | Rex Nix flake / Home Manager | `flake.nix`, `nix/headless.nix` |
+| A package shipped by its own flake | that flake, via an overlay | `nix/inputs.nix` (+ an input in `flake.nix`) |
+| A Home Manager module shipped by its own flake | that flake | `nix/modules.nix` (+ an input in `flake.nix`, and the target's `modules` list) |
+| Rex CLI and personal server on the devbox | Rex Nix flake / Home Manager | `flake.nix` via `nix/modules.nix`, `nix/headless.nix` |
 | Flatpak desktop apps | Flathub through nix-flatpak | `nix/flatpak.nix` |
 | PipeWire / WirePlumber configuration | Nix/Home Manager | `nix/audio.nix` |
 | Fedora drivers, codecs, system services, audio engines, terminal, and native build toolchain | dnf or vendor/COPR repo | manual Fedora setup |
@@ -82,6 +85,42 @@ Use the smallest appropriate ownership boundary:
 | lnx | `go install` from the private bluesky-social repo | `bin/install-tools.sh` |
 | roast | `go install` | `bin/install-tools.sh` |
 | diderot | `go install` | `bin/install-tools.sh` |
+
+### Adding software from a URL
+
+Given a project URL or install instructions, answer these in order and stop at the
+first match. `nix/README.md` has the same table with more detail.
+
+1. **In nixpkgs?** `nix search nixpkgs <name>`, or `nix eval --impure --expr 'let
+   p = import (builtins.getFlake "nixpkgs") { system = "x86_64-linux"; }; in p ?
+   <name>'`. If yes → `nix/packages.nix` (CLI tool) or `nix/apps.nix` (an app you
+   launch). **No flake input, no `flake.nix` change.**
+2. **A Flathub app?** → `nix/flatpak.nix`.
+3. **Its own flake?** Run `nix flake show <url>` and branch on what it exports:
+   - `packages.<system>.*` → add the `.url` input in `flake.nix`, add the name to
+     `pkgFlakes` in `nix/inputs.nix`, then name `pkgs.<name>` in `packages.nix` or
+     `apps.nix`. `flake.nix` needs nothing else — the overlay receives the whole
+     `inputs` set, so no argument list and no target changes.
+   - `homeManagerModules.*` → add the input, re-export it in `nix/modules.nix`,
+     then add that attribute to the `modules` list of each target that needs it.
+   - **Both** → prefer the package; the module is only needed for configuration.
+4. **`go install`, a curl-pipe installer, or self-updating?** →
+   `bin/install-tools.sh`.
+5. **Root-owned** — a driver, a COPR, a system service? → dnf, and record it in
+   `docs/fedora.md`.
+
+The distinguishing question for step 3 is **"is it a derivation?"** A package is,
+so it can be an overlay attribute and no target learns about it. A module declares
+`programs.*` / `services.*` options, so targets must import it.
+
+`flake.nix`'s `inputs` block is the one place a flake URL must be written per
+flake: the flake schema has no way to declare inputs from a list. Everything after
+that is list-driven — `pkgFlakes` in `nix/inputs.nix` — so adding a package never
+touches `outputs` or `homeConfigurations`.
+
+Never add a package to `nix/packages.nix` or `nix/apps.nix` that nixpkgs does not
+provide. Never thread a new app through `flake.nix`'s `homeConfigurations` unless
+step 3 says it is a module.
 
 The agent tools read their endpoint URLs from the environment (private/secrets.zsh), so a new
 machine needs `private/secrets.zsh` before crush, opencode, polytoken, or roast can reach a
@@ -152,7 +191,7 @@ Update the flake inputs together, never one at a time. `nixpkgs` and `home-manag
 
 ## Nix and Home Manager rules
 
-- `flake.nix` defines `framework` for `x86_64-linux`, `mac` for `aarch64-darwin`, and `devbox` for the headless Fedora VM on the Proxmox host.
+- `flake.nix` defines `laptop` and `workstation` for `x86_64-linux` (one shared definition, differing only in whether a `hardware/` module is added), `mac` for `aarch64-darwin`, and `devbox` for the headless Fedora VM on the Proxmox host.
 - `nix/common.nix` imports shared packages and zsh behavior.
 - `nix/fedora.nix` contains Fedora integration: home directory, terminfo and locale fixes for Nix programs, XDG paths for the session.
 - `nix/desktop.nix` contains everything that needs a display, and imports `nix/audio.nix`, `nix/flatpak.nix`, and `nix/fonts.nix`. A headless host simply does not import it.
