@@ -29,7 +29,7 @@ have() { command -v "$1" >/dev/null 2>&1; }
 
 case $(uname -s) in
   Darwin) os=macos; target=${target:-mac} ;;
-  Linux) os=linux; target=${target:-framework} ;;
+  Linux) os=linux; target=${target:-workstation} ;;
   *) os=other; target=${target:-} ;;
 esac
 
