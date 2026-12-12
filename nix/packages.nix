@@ -36,6 +36,23 @@
     '';
     meta.mainProgram = "ntn";
   };
+
+  # Go 1.27.5. nixpkgs still packages 1.27.4, and roast needs .5, so the source
+  # is overridden to the upstream tarball until nixpkgs catches up. Delete this
+  # once `nix eval` reports go_1_27 at 1.27.5 or newer; it is a patch bump, and
+  # the only thing that changes is the version string and the tarball hash.
+  #
+  # The hash is the platform-independent .src.tar.gz, which is what the nixpkgs
+  # derivation fetches too, so one hash covers every platform. Refetch it if the
+  # version above changes: nix store prefetch-file --json --hash-type sha256 \
+  #   https://go.dev/dl/go1.27.5.src.tar.gz
+  go_1_27_5 = pkgs.go_1_27.overrideAttrs (_: {
+    version = "1.27.5";
+    src = pkgs.fetchurl {
+      url = "https://go.dev/dl/go1.27.5.src.tar.gz";
+      hash = "sha256-cri6xmlmaxpycG8HA7q/iTbzFhg6/UzcR5rbKlmzR3k=";
+    };
+  });
 in {
   home.packages = with pkgs; [
     # core CLI
@@ -65,7 +82,7 @@ in {
     zellij
 
     # languages / dev
-    go_1_27 # Go 1.27; plain go is 1.26 in this nixpkgs pin
+    go_1_27_5 # Go 1.27.5; nixpkgs has 1.27.4, see the override above
     pipx
     uv # Python package and project manager
     postgresql # psql (replaces brew libpq/postgresql@18)
