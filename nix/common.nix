@@ -15,6 +15,12 @@
   home.username = "treethought";
   home.stateVersion = "25.05"; # set once, don't bump later
 
+  # This is what puts the home-manager command in ~/.nix-profile on a
+  # standalone install. After a switch the package set is the only entry in the
+  # profile, because the switch replaces it wholesale, so the command has to
+  # come from home.packages rather than from a separate profile entry. The
+  # first switch does not need it on PATH: bin/bootstrap-nix.sh runs the command
+  # from the flake input instead of installing it.
   programs.home-manager.enable = true;
 
   # Environment for the whole login session (not just zsh)

@@ -53,21 +53,30 @@ echo "== Nix inputs"
 nix flake update --flake "$DOTFILES" || fail "nix flake update"
 
 echo "== Home Manager ($target)"
-if home-manager switch --flake "$DOTFILES#$target"; then
+# Run it from the flake's locked input for the same reason bootstrap does; see
+# bin/bootstrap-nix.sh. It also means the version check below compares the
+# release line of the command that just ran.
+hm_run() {
+  # The command comes from the home-manager input itself; this flake does not
+  # export it. --impure lets a plain checkout resolve as a flake.
+  nix run --impure "$hm_path#home-manager" -- "$@"
+}
+hm_path=$(nix eval --raw --impure \
+  --expr "(builtins.getFlake \"$DOTFILES\").inputs.home-manager.outPath" 2>/dev/null) ||
+  fail "cannot read the home-manager input from $DOTFILES/flake.lock"
+if hm_run switch --flake "$DOTFILES#$target"; then
   # Guard the pair that caused that warning: both inputs follow
   # nixpkgs-unstable, so they are versioned by release line and have to match.
-  if command -v home-manager >/dev/null 2>&1; then
-    hm=$(home-manager --version 2>/dev/null)
-    np=$(nix eval --raw --impure \
-      --expr "(builtins.getFlake \"$DOTFILES\").inputs.nixpkgs.lib.version" 2>/dev/null)
-    hm_line=$(major_minor "$hm")
-    np_line=$(major_minor "$np")
-    if [ -n "$hm_line" ] && [ -n "$np_line" ] && [ "$hm_line" != "$np_line" ]; then
-      echo "warning: home-manager is $hm and nixpkgs is $np;" >&2
-      echo "         these are different release lines and Home Manager will complain." >&2
-      echo "         run 'nix flake update' and switch again." >&2
-      failed="$failed home-manager/nixpkgs mismatch"
-    fi
+  hm=$(hm_run --version 2>/dev/null)
+  np=$(nix eval --raw --impure \
+    --expr "(builtins.getFlake \"$DOTFILES\").inputs.nixpkgs.lib.version" 2>/dev/null)
+  hm_line=$(major_minor "$hm")
+  np_line=$(major_minor "$np")
+  if [ -n "$hm_line" ] && [ -n "$np_line" ] && [ "$hm_line" != "$np_line" ]; then
+    echo "warning: home-manager is $hm and nixpkgs is $np;" >&2
+    echo "         these are different release lines and Home Manager will complain." >&2
+    echo "         run 'nix flake update' and switch again." >&2
+    failed="$failed home-manager/nixpkgs mismatch"
   fi
 else
   fail "home-manager switch"

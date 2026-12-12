@@ -130,20 +130,26 @@ if ! nix --version 2>/dev/null | grep -q 'nix'; then
 fi
 
 step "home-manager"
-# Install home-manager from this flake's locked input rather than from a
-# floating ref, so its release line matches the pinned nixpkgs. bin/update.sh
-# warns when those two disagree, and installing them separately is how that
-# mismatch happens.
-if have home-manager; then
-  echo "home-manager $(home-manager --version 2>/dev/null) is already installed"
-else
-  hm_path=$(nix eval --raw --impure \
-    --expr "(builtins.getFlake \"$DOTFILES\").inputs.home-manager.outPath" 2>/dev/null) ||
-    die "cannot read the home-manager input from $DOTFILES/flake.lock"
-  echo "installing home-manager from $hm_path"
-  nix profile install "$hm_path#home-manager" || die "could not install home-manager"
-  have home-manager || die "home-manager is not on PATH; check ~/.nix-profile/bin"
-fi
+# Run home-manager from this flake's locked input rather than from a floating
+# ref, so its release line matches the pinned nixpkgs. bin/update.sh warns when
+# those two disagree, and installing them separately is how that mismatch
+# happens.
+#
+# It is run, not installed. A `nix profile install` here leaves an entry in the
+# profile that Home Manager's own cleanup never removes: that cleanup looks for
+# entries ending in `home-manager-path` (the package set it writes), while an
+# install of `#home-manager` ends in just `home-manager`. Both then provide
+# bin/home-manager, and the first switch fails with "An existing package
+# already provides the following file". Running it keeps the command out of the
+# profile entirely, so there is nothing to collide with.
+hm_run() {
+  # The command comes from the home-manager input itself; this flake does not
+  # export it. --impure lets a plain checkout resolve as a flake.
+  nix run --impure "$hm_path#home-manager" -- "$@"
+}
+hm_path=$(nix eval --raw --impure \
+  --expr "(builtins.getFlake \"$DOTFILES\").inputs.home-manager.outPath" 2>/dev/null) ||
+  die "cannot read the home-manager input from $DOTFILES/flake.lock"
 
 # Extra steps this script does not do, because each is a system or per-machine
 # decision that docs/fedora.md and README.md describe in context.
@@ -172,7 +178,7 @@ fi
 
 if [ "$do_switch" -eq 1 ]; then
   step "Applying $target"
-  home-manager switch --flake "$DOTFILES#$target" ||
+  hm_run switch --flake "$DOTFILES#$target" ||
     die "the switch failed; see the build log above"
   # The Nix profile is new here, so links into it were never made.
   [ -x "$DOTFILES/install.sh" ] && "$DOTFILES/install.sh"
@@ -182,7 +188,7 @@ if [ "$do_switch" -eq 1 ]; then
 else
   echo
   echo "Nix and home-manager are ready. Apply this machine with:"
-  echo "  home-manager switch --flake $DOTFILES#$target"
+  echo "  ./bin/bootstrap-nix.sh --switch --target $target"
   echo "  ./install.sh"
   echo "  ./bin/install-tools.sh"
 fi

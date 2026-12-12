@@ -13,9 +13,25 @@ Personal cross-platform shell, editor, terminal, and development configuration. 
 
 ## Setup
 
-Two layers: **dnf does the host, Nix does the user environment.** On a brand-new
-Fedora machine the dnf layer comes first, because the Nix bootstrap needs `git`
-and the agent tools need `gcc`:
+Three layers: **Btrfs subvolumes, then dnf, then Nix.** Each has its own script,
+and running them yourself in this order keeps every step visible. On a brand-new
+Fedora machine:
+
+### 1. The `/nix` subvolume, before anything else
+
+The Nix store must not land in the `root` subvolume, or every snapshot carries a
+copy of it. Create the subvolume first:
+
+```sh
+sudo btrfs subvolume create /nix
+```
+
+`bin/bootstrap-nix.sh` refuses to run when `/` is Btrfs and `/nix` is not a
+subvolume, rather than letting the store fill a snapshot, so skipping this stops
+the script instead of quietly doing the wrong thing. It is much easier to get
+right at install time with custom partitioning. `docs/fedora.md` has the detail.
+
+### 2. The host layer
 
 ```sh
 git clone git@github.com:treethought/dotfiles.git "$HOME/dotfiles"
@@ -24,22 +40,20 @@ sudo ./fedora/install-host.sh          # repositories and host packages
 ```
 
 That script adds RPM Fusion, Ghostty, Tailscale, the audio and session packages,
-and the build tools. `docs/fedora.md` ("Installing a new Fedora host") explains
-each group and the order to do things in. On a Mac there is no such layer;
-`Brewfile` is the reference.
+and the build tools. It comes first because the Nix bootstrap needs `git` and the
+agent tools need `gcc`. `docs/fedora.md` ("Installing a new Fedora host")
+explains each group. On a Mac there is no such layer; `Brewfile` is the reference.
 
-Then the Nix layer, in three commands. `bin/bootstrap-nix.sh` installs Nix and a
-`home-manager` from this flake's own locked inputs, then applies the target and
-links the configuration files.
+### 3. The Nix layer
 
 ```sh
-git clone git@github.com:treethought/dotfiles.git "$HOME/dotfiles"
-cd "$HOME/dotfiles"
 ./bin/bootstrap-nix.sh --switch
 ```
 
-`--switch` picks `workstation` on Linux and `mac` on macOS. The Framework laptop
-is the one exception, because it imports chassis-specific workarounds:
+That installs Nix and a `home-manager` from this flake's own locked inputs, then
+applies the target and links the configuration files. `--switch` picks
+`workstation` on Linux and `mac` on macOS. The Framework laptop is the one
+exception, because it imports chassis-specific workarounds:
 
 ```sh
 ./bin/bootstrap-nix.sh --switch --target laptop
