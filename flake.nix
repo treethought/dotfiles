@@ -42,26 +42,32 @@
         };
 
       # Every Fedora desktop machine is the same set of capabilities. The only
-      # variation is a chassis workaround module, if the machine has one, which
-      # is why this is one definition with an argument rather than two targets
-      # that happen to list the same five modules.
-      mkFedoraDesktop = system: hardwareModules:
+      # variation is a module a machine adds, which is why this is one
+      # definition with arguments rather than two targets that happen to list
+      # the same modules. `hardwareModules` are chassis workarounds, and
+      # `extraModules` are host roles: the workstation hosts a Rex server that
+      # the Mac and the laptop reach over the tailnet, and the Framework does
+      # not, so only the workstation passes Rex's modules.
+      mkFedoraDesktop = system: hardwareModules: extraModules:
         mkHome system ([
           moduleFlakes.flatpak
           ./nix/fedora.nix
           ./nix/apps.nix
           ./nix/desktop.nix
           ./nix/ops.nix
-        ] ++ hardwareModules);
+        ] ++ extraModules ++ hardwareModules);
     in {
       homeConfigurations = {
         # Fedora desktop, generic:  home-manager switch --flake ~/dotfiles#workstation
-        "workstation" = mkFedoraDesktop "x86_64-linux" [ ];
+        # This is the machine that hosts the Rex server other machines reach.
+        "workstation" = mkFedoraDesktop "x86_64-linux" [ ] [ moduleFlakes.rex ./nix/rex.nix ];
 
         # The Framework 13 laptop:  home-manager switch --flake ~/dotfiles#laptop
         # A workstation plus its chassis workarounds. Named for the form factor
         # rather than the brand, since only the hardware module is brand-specific.
-        "laptop" = mkFedoraDesktop "x86_64-linux" [ ./nix/hardware/framework13.nix ];
+        # No Rex yet: it would enroll a second tailnet node and take over ssh
+        # configuration on a machine that does not need a server.
+        "laptop" = mkFedoraDesktop "x86_64-linux" [ ./nix/hardware/framework13.nix ] [ ];
 
         # Work Mac:                 home-manager switch --flake ~/dotfiles#mac
         # No desktop module yet: it is Wayland-fedora specific today.
@@ -74,6 +80,7 @@
         "devbox" = mkHome "x86_64-linux" [
           ./nix/fedora.nix
           moduleFlakes.rex
+          ./nix/rex.nix
           ./nix/headless.nix
         ];
       };

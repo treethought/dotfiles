@@ -50,22 +50,25 @@ nix flake show <flake-url> | grep -E 'packages|homeManagerModules'
 | `flatpak.nix` | Flathub applications | `desktop.nix` |
 | `fonts.nix` | font packages | `desktop.nix` |
 | `ops.nix` | cloud and cluster tooling (argocd, pulumi, awscli2, kubectl, k9s, kubernetes-helm); heavy, and argocd is not cached for the current pin | `laptop`, `workstation` |
-| `headless.nix` | headless-only tools and services, including Obsidian Sync and the Rex personal server | `devbox` |
+| `rex.nix` | Rex: the CLI, the personal server, and its own Tailscale node. Needs `modules.nix`'s `rex` module imported alongside it | `workstation`, `devbox` |
+| `headless.nix` | headless-only tools and services, currently Obsidian Sync | `devbox` |
 | `hardware/framework13.nix` | workarounds for the Framework 13's chassis, such as the internal-mic preamp reset | `laptop` |
 
 ## Targets
 
 ```
-workstation = common + fedora + apps + desktop + ops   (plus the nix-flatpak module)
-laptop      = workstation + hardware/framework13
-devbox      = common + fedora + headless
+workstation = common + fedora + apps + desktop + ops   (plus Rex and the nix-flatpak module)
+laptop      = workstation + hardware/framework13, minus Rex
+devbox      = common + fedora + rex + headless
 mac         = common + darwin + apps
 ```
 
 `laptop` and `workstation` are one definition in `flake.nix` (`mkFedoraDesktop`)
-that takes the hardware modules as its only argument. A new Fedora desktop is
-`workstation`; a machine with chassis quirks gets its own `hardware/<machine>.nix`
-and is added alongside `laptop` as one line, not as a copy of the whole list.
+that takes the hardware modules and a set of host-role modules as its arguments.
+A new Fedora desktop is `workstation`; a machine with chassis quirks gets its own
+`hardware/<machine>.nix` and is added alongside `laptop` as one line, not as a
+copy of the whole list. A host role that only some machines carry, such as Rex,
+goes in the second argument so the shared definition stays shared.
 
 ## Where a new package goes
 
@@ -110,7 +113,7 @@ a list entry, and the module still has to be named per target:
 { rex, nix-flatpak, ... }: { rex = rex.homeManagerModules.default; ... }
 
 # flake.nix — only the targets that need its options
-"devbox" = mkHome "x86_64-linux" [ ./nix/fedora.nix moduleFlakes.rex ./nix/headless.nix ];
+"workstation" = mkFedoraDesktop "x86_64-linux" [ ] [ moduleFlakes.rex ./nix/rex.nix ];
 ```
 
 A module takes effect only in the targets that import it, so unlike a package it

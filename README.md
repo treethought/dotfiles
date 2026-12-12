@@ -13,7 +13,22 @@ Personal cross-platform shell, editor, terminal, and development configuration. 
 
 ## Setup
 
-Three commands on a new machine. `bin/bootstrap-nix.sh` installs Nix and a
+Two layers: **dnf does the host, Nix does the user environment.** On a brand-new
+Fedora machine the dnf layer comes first, because the Nix bootstrap needs `git`
+and the agent tools need `gcc`:
+
+```sh
+git clone git@github.com:treethought/dotfiles.git "$HOME/dotfiles"
+cd "$HOME/dotfiles"
+sudo ./fedora/install-host.sh          # repositories and host packages
+```
+
+That script adds RPM Fusion, Ghostty, Tailscale, the audio and session packages,
+and the build tools. `docs/fedora.md` ("Installing a new Fedora host") explains
+each group and the order to do things in. On a Mac there is no such layer;
+`Brewfile` is the reference.
+
+Then the Nix layer, in three commands. `bin/bootstrap-nix.sh` installs Nix and a
 `home-manager` from this flake's own locked inputs, then applies the target and
 links the configuration files.
 
@@ -146,7 +161,7 @@ A guest's kernel only changes with `--dnf`, and a new kernel needs a reboot befo
 | Shared and platform-specific Home Manager settings | `nix/common.nix`, `nix/fedora.nix`, `nix/darwin.nix` |
 | Cross-platform graphical applications | `nix/apps.nix` |
 | Fedora desktop modules | `nix/desktop.nix`, `nix/fonts.nix`, `nix/audio.nix` |
-| Linux desktop applications | `nix/flatpak.nix` |
+| Linux desktop applications | `nix/flatpak.nix` (Slack, Discord, Obsidian, Spotify, Signal) |
 | PipeWire / WirePlumber configuration | `nix/audio.nix` |
 | Niri compositor and DMS desktop appearance | `niri/`, `dms/`, `install.sh` |
 | Plain editor, terminal, multiplexer, Git, and tool configuration | Individual directories and `install.sh` |

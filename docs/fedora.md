@@ -1,29 +1,107 @@
 # Fedora host
 
-Fedora 45 KDE Plasma on the Framework 13. Everything root-owned lives here rather than in
+Fedora KDE Plasma on the Framework 13. Everything root-owned lives here rather than in
 Home Manager: drivers, codecs, system services, the PipeWire engine, and the package baseline.
 Hardware specifics (including the internal mic gain quirk) are in `hardware.md`.
 
+## Installing a new Fedora host
+
+A new machine is brought up in two layers: dnf does the host, then Nix does the user
+environment. This section covers the first, because nothing in the repository installs it.
+
+`README.md` has the Nix half (`bin/bootstrap-nix.sh`). Do the dnf half **first**: the Nix
+bootstrap expects a working `git`, and the agent tools need `gcc` to build `lnx`.
+
+### 1. Install Fedora KDE, with the Btrfs layout
+
+Fedora KDE Plasma, with a single Btrfs pool holding `root` and `home`, plus a **separate
+`/nix` subvolume** so the Nix store stays out of snapshots. The `/nix` subvolume is easiest
+to create at install time with custom partitioning; on an installed system:
+
+```sh
+sudo btrfs subvolume create /nix
+```
+
+The installer creates `/nix` itself if the subvolume is absent, but then the store lands inside
+`root` and every snapshot carries it.
+
+A **generic desktop** uses the `workstation` target. The Framework 13's chassis workarounds live
+in `nix/hardware/framework13.nix` and are the **only** difference between the two targets, so a
+new desktop does not want them:
+
+```sh
+./bin/bootstrap-nix.sh --switch                      # workstation
+./bin/bootstrap-nix.sh --switch --target laptop      # Framework 13 only
+```
+
+### 2. The host layer
+
+`fedora/install-host.sh` does the whole dnf side: third-party repositories, then the
+packages. Run it as root on the new machine.
+
+```sh
+sudo ./fedora/install-host.sh --dry-run    # print what it would do
+sudo ./fedora/install-host.sh
+```
+
+What it adds, and why each thing is dnf's rather than Nix's:
+
+| Group | Why |
+| --- | --- |
+| RPM Fusion | Codecs, `ffmpeg`, and the Intel media drivers live there, not in Fedora's own repos. |
+| `ghostty` | Not packaged in Fedora; comes from the `scottames/ghostty` COPR. Nix supplies only its terminfo entry, because you SSH *from* Ghostty. |
+| `tailscale` | From Tailscale's own repository, for the version reason in [Tailscale](#tailscale). |
+| `zsh` | The login shell is set with `chsh`, and a Nix zsh in `/nix` cannot log the account in if the store is ever unmounted. |
+| `git`, `curl`, `gcc`, `make` | Needed before Nix exists. `gcc` also compiles the cgo parts of the `go install` tools; a Nix gcc would carry a libc that does not match the system's. |
+| `pipewire-jack-audio-connection-kit` | Lets JACK clients connect. PipeWire, its PulseAudio and ALSA layers, and WirePlumber already ship with Fedora KDE. |
+| `tuned`, `tuned-ppd` | Power management. `tuned` is Fedora's adaptive tuning daemon; `tuned-ppd` is the compatibility layer that keeps `power-profiles-daemon` clients working, which is what the desktop's power UI talks to. |
+| `snapper`, `btrfs-assistant` | Snapshots for `root` and `home`. |
+| `niri`, `DankMaterialShell` | The session and its shell, both packaged in Fedora 45. Only their configuration lives in this repository (`niri/`, `dms/`). |
+| `flatpak` | Fedora KDE ships it, but `nix/flatpak.nix` drives the `flatpak` binary on switch, so it has to exist. Installing it is a no-op when it already does. |
+
+Anything you launch (Slack, Discord, Obsidian, Spotify, Signal) is **not** here. Those are Flatpak,
+from `nix/flatpak.nix`, installed by the Nix layer in step 3.
+
+### 3. Then the user layer
+
+```sh
+git clone git@github.com:treethought/dotfiles.git "$HOME/dotfiles"
+cd "$HOME/dotfiles"
+./bin/bootstrap-nix.sh --switch           # adds: ./bin/bootstrap-nix.sh --target laptop
+./install.sh                              # plain config links
+./bin/install-tools.sh                    # polytoken, lnx, diderot, roast
+```
+
+Record the result, so the baseline keeps up with the new machine:
+
+```sh
+dnf repoquery --userinstalled > fedora/baseline.txt
+```
+
+Firmware and the machine-specific steps below are last. `fedora/baseline.txt` is a snapshot, not
+an install script: it drifts as machines change, and it is regenerated rather than read.
+
 ## System prerequisites
+
+These are the same items step 2 installs; the list stays because it is the reference for
+*what* belongs to the host rather than to Nix.
 
 - Fedora KDE on a single Btrfs pool: `root` and `home` subvolumes, plus a separate `/nix`
   subvolume so the Nix store does not land in snapshots.
 - RPM Fusion, codecs, `ffmpeg`, and the Intel media drivers.
-- zsh; Ghostty from the `scottames/ghostty` COPR; Tailscale.
+- zsh; Ghostty from the `scottames/ghostty` COPR; Tailscale from its own repository, not
+  Fedora's, for the reason in [Tailscale](#tailscale).
 - Snapper and Btrfs Assistant covering root and home.
-- The PipeWire stack: `pipewire`, `pipewire-pulse`, `pipewire-jack-audio-connection-kit`,
-  `wireplumber`. `rtkit` provides realtime scheduling for audio clients.
+- The audio stack. PipeWire, its PulseAudio and ALSA layers, and WirePlumber ship with Fedora
+  KDE; only `pipewire-jack-audio-connection-kit`, which lets JACK clients connect, is added.
+  `rtkit` comes in with the desktop and provides realtime scheduling for audio clients.
 - `tuned` / `tuned-ppd` for power management.
 - Linuxbrew prerequisites, if Homebrew is used at all: the `development-tools` group plus
   `procps-ng`, `curl`, and `file`. Most portable CLI tools stay in Nix.
 - `gcc`, for the `go install` tools. Some of lnx's dependency tree uses cgo, which
   needs a C compiler on the host, and installing gcc from Nix instead would give it a
-  libc that does not match the system's. The devbox bootstrap installs this itself;
-  on the laptop it is the one manual step:
-
-  ```sh
-  sudo dnf install -y gcc
-  ```
+  libc that does not match the system's. `install-host.sh` and the devbox bootstrap both
+  install it; on the laptop it was the one manual step.
 
 ## Tools with their own installer
 
@@ -36,6 +114,77 @@ of provisioning; on the laptop run it after a fresh install, and rerun it with
 ```sh
 ./bin/install-tools.sh
 ```
+
+## Tailscale
+
+Tailscale is root-owned: it needs `tailscaled`, a TUN device, and a package the system boots
+before anyone logs in. It therefore comes from dnf rather than Nix, which is why `nix/packages.nix`
+has no `tailscale` entry. Installing the CLI from Nix would put a `tailscale` on `PATH` that
+cannot talk to a daemon, which looks like success and is not.
+
+Use Tailscale's own repository, not Fedora's. Fedora does package it, but Fedora 45 ships
+1.98.8 while the work tailnet refuses infrastructure connections below client version 1.98.10,
+so a Fedora package joins the tailnet and then cannot reach the hosts that matter. The official
+repository tracks current stable (1.106.x at the time of writing).
+
+```sh
+sudo dnf install -y 'dnf-command(config-manager)'
+sudo dnf config-manager addrepo --overwrite \
+  --from-repofile=https://pkgs.tailscale.com/stable/fedora/tailscale.repo
+sudo dnf install -y tailscale
+sudo systemctl enable --now tailscaled
+```
+
+The quotes around `dnf-command(config-manager)` are required: unquoted, the parentheses are a bash
+syntax error, so a copy-paste of the bare form fails before dnf is reached.
+
+The `.repo` file carries its own signing key, so no separate import step is needed. Two details
+differ from the obvious spelling:
+
+- Fedora 41 and newer ship dnf5, whose form is `addrepo --from-repofile=`; the older
+  `config-manager --add-repo=` does not exist there. `config-manager` is itself a plugin
+  (`dnf-command(config-manager)`), which a minimal Cloud Base image does not have, hence the
+  first line.
+- `--overwrite` makes a re-run safe when the repo file is already present.
+
+This is what `tailscale.com/install.sh` already does on Fedora: it installs that plugin, adds that
+repository, installs the package, and enables `tailscaled`. Writing the steps out is not a change
+in outcome, it removes a piped script run as root and makes the version floor above visible.
+
+Then make the account the daemon's operator, so switching tailnets does not need root:
+
+```sh
+sudo tailscale up --operator="$USER"
+sudo tailscale set --operator="$USER"    # instead, on a host already joined
+```
+
+The workstation is the machine that switches between the personal and work tailnets, so it needs
+this; a guest that only ever sits on one tailnet does not. The split is by access, not by
+convenience: reads are open to any local user, writes are not.
+
+| Call | Kind | Operates as non-root user? |
+| --- | --- | --- |
+| `tailscale status` | read | yes |
+| `tailscale switch --list` (`tsl`) | read | yes |
+| `tailscale switch <name>` (`tsme`/`tswork`) | write | only as operator |
+
+Without the flag, `tsl` still lists the tailnets and `tsme`/`tswork` fail, and
+`sudo tailscale switch <name>` is the fallback. Reads being open is also why the proxmox scripts
+can grep `tailscale status` without `sudo`.
+
+`loginctl enable-linger` is not needed here; the daemon runs as a system service.
+
+The tray indicator is a separate matter. DMS already provides a StatusNotifier host as its
+`systemTray` widget, so an icon would appear there, but the official Tailscale client build does
+not include the systray app: `tailscale systray` answers "not available in this client build".
+Fedora's package is the one that ships a `tailscale-systray.service` user unit. To have an
+indicator on the official package, build `cmd/systray` from the Tailscale source, or skip it —
+`tsl` and `tailscale status` in a terminal cover the same information.
+
+Nothing in this repository installs Tailscale, on any target. `proxmox/bootstrap-devbox.sh` is the
+one automated path, and it runs `tailscale.com/install.sh`, which on Fedora produces exactly the
+steps above, so guests and the laptop already agree on a version. Record the result with
+`dnf repoquery --userinstalled > fedora/baseline.txt` once the install is done.
 
 ## Updates
 

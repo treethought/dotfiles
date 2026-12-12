@@ -74,10 +74,11 @@ Use the smallest appropriate ownership boundary:
 | NUR packages | Nix/Home Manager | `nix/packages.nix`, currently Crush |
 | A package shipped by its own flake | that flake, via an overlay | `nix/inputs.nix` (+ an input in `flake.nix`) |
 | A Home Manager module shipped by its own flake | that flake | `nix/modules.nix` (+ an input in `flake.nix`, and the target's `modules` list) |
-| Rex CLI and personal server on the devbox | Rex Nix flake / Home Manager | `flake.nix` via `nix/modules.nix`, `nix/headless.nix` |
+| Rex CLI and personal server, on the workstation and the devbox | Rex Nix flake / Home Manager | `nix/rex.nix` (+ the `rex` module from `nix/modules.nix`) |
 | Flatpak desktop apps | Flathub through nix-flatpak | `nix/flatpak.nix` |
 | PipeWire / WirePlumber configuration | Nix/Home Manager | `nix/audio.nix` |
 | Fedora drivers, codecs, system services, audio engines, terminal, and native build toolchain | dnf or vendor/COPR repo | manual Fedora setup |
+| Tailscale | dnf from Tailscale's own repo, never Nix | `docs/fedora.md` |
 | macOS GUI apps | Homebrew | `Brewfile` |
 | Secrets and per-machine overrides | ignored local files | `private/`, `*.private` |
 | Tools installed outside Nix and dnf that self-update | their installer, via `bin/install-tools.sh` | polytoken |
@@ -160,7 +161,7 @@ kbuildsycoca6 --noincremental
 
 ### System packages
 
-Root-owned system software is maintained separately from Home Manager. Record significant changes in `docs/fedora.md`, `docs/proxmox.md`, or `docs/hardware.md`, and update `fedora/baseline.txt` when the installed baseline changes.
+Root-owned system software is maintained separately from Home Manager. `fedora/install-host.sh` installs the packages on a new Fedora host; record significant changes in `docs/fedora.md`, `docs/proxmox.md`, or `docs/hardware.md`, and update `fedora/baseline.txt` when the installed baseline changes.
 
 ### Homebrew
 
