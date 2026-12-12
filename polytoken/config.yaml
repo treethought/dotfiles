@@ -476,7 +476,8 @@ models:
     reasoning:
       type: no_reasoning
     context_window: 400000
-active_session: {}
+active_session:
+  default_facet: orchestrate
 default_permission_matcher: bypass
 skills:
   paths:
