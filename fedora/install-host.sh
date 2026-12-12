@@ -72,35 +72,23 @@ else
     run dnf copr enable -y scottames/ghostty
 fi
 
-step "Tailscale (own repository, not Fedora's)"
-# Fedora 45 ships 1.98.8, and the work tailnet refuses infrastructure
-# connections below client 1.98.10, so the distro build joins the tailnet and
-# then cannot reach the hosts that matter. The vendor repository tracks current
-# stable. See docs/fedora.md for the full explanation.
+step "Tailscale"
+# Tailscale's own installer: the one command their Fedora download page gives,
+# and the same one proxmox/bootstrap-devbox.sh runs. It adds the vendor
+# repository, installs the package, and enables tailscaled, so hosts and guests
+# take one code path.
 #
-# A Fedora build already installed from the distro repository has to be
-# replaced, not just skipped: it is the wrong version and the reason this
-# section exists. Installing from the vendor repo with the fedora repos
-# disabled is what does the swap, while leaving the vendor repo as the source
-# for every later upgrade.
-tailscale_repo=tailscale-stable
-if rpm -q --qf '%{VERSION}' tailscale 2>/dev/null |
-    awk -F. '{ exit !($1 > 1 || ($1 == 1 && ($2 > 98 || ($2 == 98 && $3 >= 10)))) }'; then
-    echo "  already installed at a usable version"
+# The vendor repository rather than Fedora's is the whole point. Fedora 45 ships
+# 1.98.8, and the work tailnet refuses infrastructure connections below client
+# 1.98.10, so the distro build joins the tailnet and then cannot reach the hosts
+# that matter. See docs/fedora.md.
+if rpm -q tailscale >/dev/null 2>&1; then
+    echo "  already installed: $(rpm -q --qf '%{VERSION}' tailscale)"
+elif [ "$dry_run" = "1" ]; then
+    echo "  would run: curl -fsSL https://tailscale.com/install.sh | sh"
 else
-    run dnf install -y 'dnf-command(config-manager)'
-    run dnf config-manager addrepo --overwrite \
-        --from-repofile=https://pkgs.tailscale.com/stable/fedora/tailscale.repo
-    run dnf install -y \
-        --disablerepo='fedora*' \
-        --repo="$tailscale_repo" tailscale
+    curl -fsSL https://tailscale.com/install.sh | sh
 fi
-
-# The vendor package's %post only runs `systemd_post`, which enables a unit on
-# a fresh install but does not reload the manager. Starting it here fails with
-# "Unit tailscaled.service not found" while the manager still has the old unit
-# set cached, which is the symptom to expect on a machine that just installed
-# or replaced the package.
 
 step "Host packages"
 # Grouped so a failure names the part that broke.

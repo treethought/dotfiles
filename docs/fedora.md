@@ -127,6 +127,18 @@ Use Tailscale's own repository, not Fedora's. Fedora does package it, but Fedora
 so a Fedora package joins the tailnet and then cannot reach the hosts that matter. The official
 repository tracks current stable (1.106.x at the time of writing).
 
+Install it with Tailscale's own script, which is the command their Fedora download page gives:
+
+```sh
+curl -fsSL https://tailscale.com/install.sh | sh
+```
+
+`fedora/install-host.sh` runs that, and skips it when the package is already present.
+`proxmox/bootstrap-devbox.sh` runs it too, so hosts and guests install the same way.
+
+The script is a short wrapper over the commands below. They are worth knowing because they are
+what you fall back to when an install goes wrong:
+
 ```sh
 sudo dnf install -y 'dnf-command(config-manager)'
 sudo dnf config-manager addrepo --overwrite \
@@ -154,10 +166,6 @@ differ from the obvious spelling:
 - `daemon-reload` before `enable`: right after install or replace, the manager can still hold the
   previous unit set, and `enable --now` fails with `Unit tailscaled.service not found` even though
   the file is on disk.
-
-This is what `tailscale.com/install.sh` already does on Fedora: it installs that plugin, adds that
-repository, installs the package, and enables `tailscaled`. Writing the steps out is not a change
-in outcome, it removes a piped script run as root and makes the version floor above visible.
 
 Then make the account the daemon's operator, so switching tailnets does not need root:
 
@@ -189,9 +197,8 @@ Fedora's package is the one that ships a `tailscale-systray.service` user unit. 
 indicator on the official package, build `cmd/systray` from the Tailscale source, or skip it —
 `tsl` and `tailscale status` in a terminal cover the same information.
 
-Nothing in this repository installs Tailscale, on any target. `proxmox/bootstrap-devbox.sh` is the
-one automated path, and it runs `tailscale.com/install.sh`, which on Fedora produces exactly the
-steps above, so guests and the laptop already agree on a version. Record the result with
+`fedora/install-host.sh` and `proxmox/bootstrap-devbox.sh` both run `tailscale.com/install.sh`, so
+hosts and guests agree on a version. Record the result with
 `dnf repoquery --userinstalled > fedora/baseline.txt` once the install is done.
 
 ## Updates

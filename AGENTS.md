@@ -78,7 +78,7 @@ Use the smallest appropriate ownership boundary:
 | Flatpak desktop apps | Flathub through nix-flatpak | `nix/flatpak.nix` |
 | PipeWire / WirePlumber configuration | Nix/Home Manager | `nix/audio.nix` |
 | Fedora drivers, codecs, system services, audio engines, terminal, and native build toolchain | dnf or vendor/COPR repo | manual Fedora setup |
-| Tailscale | dnf from Tailscale's own repo, never Nix | `docs/fedora.md` |
+| Tailscale | Tailscale's installer, which uses its own repo; never Nix | `fedora/install-host.sh` |
 | macOS GUI apps | Homebrew | `Brewfile` |
 | Secrets and per-machine overrides | ignored local files | `private/`, `*.private` |
 | Tools installed outside Nix and dnf that self-update | their installer, via `bin/install-tools.sh` | polytoken |
