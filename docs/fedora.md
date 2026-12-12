@@ -188,7 +188,10 @@ Without the flag, `tsl` still lists the tailnets and `tsme`/`tswork` fail, and
 `sudo tailscale switch <name>` is the fallback. Reads being open is also why the proxmox scripts
 can grep `tailscale status` without `sudo`.
 
-`loginctl enable-linger` is not needed here; the daemon runs as a system service.
+`loginctl enable-linger` is not needed **for Tailscale**: `tailscaled` is a system service, so it runs
+whether or not anyone is logged in. This is Tailscale-only reasoning. A user service is the opposite
+case, because logind takes the whole user manager down at logout — Rex is one, and it does need
+lingering on a machine that hosts a server. See "Manual steps that need root" below.
 
 The tray indicator is a separate matter. DMS already provides a StatusNotifier host as its
 `systemTray` widget, so an icon would appear there, but the official Tailscale client build does
