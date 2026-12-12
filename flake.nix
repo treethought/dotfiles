@@ -16,8 +16,23 @@
     nix-flatpak.url = "github:gmodena/nix-flatpak/?ref=latest";
     # Rex terminal multiplexer and Home Manager server module (devbox only)
     rex.url = "https://pkgs.superlogical.com/rex/nix/stable.tar.gz";
-    # Colibri desktop app (Framework and Mac only)
-    colibri.url = "github:colibri-social/colibri.social";
+    # Colibri desktop app (Framework and Mac only).
+    #
+    # Pinned to a revision, not to the branch. Earlier pinning to `main` let
+    # `nix flake update` move it to a commit whose pnpm dependency hash is stale,
+    # and the workstation switch then failed with a fixed-output hash mismatch on
+    # colibri-social-pnpm-deps. Pinning the revision means an update cannot move
+    # it, so this stays reproducible until someone deliberately changes it.
+    #
+    # TO UPDATE: check whether upstream fixed the hash, then replace the revision
+    # below with the new one and run `nix flake update`. Verify with:
+    #   nix build --impure --no-link --expr \
+    #     'let f = builtins.getFlake "/path/to/dotfiles"; in
+    #      (f.inputs.nixpkgs.legacyPackages.x86_64-linux.extend
+    #        (import ./nix/inputs.nix { inputs = f.inputs; })).colibri'
+    # The last known-good build is 0.8.0 at 7321d8ae; the revision that fails is
+    # 54f5da61 (colibri-social 0.8.3, stale pnpm-deps hash).
+    colibri.url = "github:colibri-social/colibri.social/7321d8ae28169909b7905f913094671b5d7b2cb1";
   };
 
   outputs = inputs@{ nixpkgs, home-manager, nur, nix-flatpak, rex, ... }:
