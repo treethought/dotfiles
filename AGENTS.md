@@ -56,7 +56,9 @@ The repo does not manage root-owned system state. The Fedora host setup includes
 
 - Fedora KDE and Framework firmware updates.
 - RPM Fusion, codecs, `ffmpeg`, and Intel media drivers.
-- zsh, Ghostty from the `scottames/ghostty` COPR, and Tailscale.
+- zsh, Ghostty from the `scottames/ghostty` COPR, and Tailscale. `fedora/install-host.sh` installs
+  zsh *and* makes it the invoking user's login shell; the install alone is not enough, because Fedora
+  KDE leaves the account on bash and every session then skips `nix/zsh.nix`.
 - Snapper and Btrfs Assistant for root and home snapshots.
 - A separate `/nix` Btrfs subvolume.
 - PipeWire, Bluetooth, hardware, SELinux, system services, and Homebrew's Fedora build prerequisites.
@@ -86,6 +88,10 @@ Use the smallest appropriate ownership boundary:
 | lnx | `go install` from the private bluesky-social repo | `bin/install-tools.sh` |
 | roast | `go install` | `bin/install-tools.sh` |
 | diderot | `go install` | `bin/install-tools.sh` |
+
+Rex's server is a **user** unit, so it dies at logout unless the account lingers. `nix/rex.nix` warns
+on switch but cannot enable it without root, and `docs/fedora.md` has the command. A machine that
+hosts a server other machines reach needs `loginctl enable-linger` done once.
 
 ### Adding software from a URL
 

@@ -59,6 +59,16 @@ exception, because it imports chassis-specific workarounds:
 ./bin/bootstrap-nix.sh --switch --target laptop
 ```
 
+Then check the shell before anything else. `fedora/install-host.sh` installs zsh and makes it the
+login shell, but a session that started before that change — or a machine where the host script
+never ran — is still on bash, and bash does not read `nix/zsh.nix`. The symptom is `go` being
+"missing" right after a switch installed it:
+
+```sh
+awk -F: -v u="$USER" '$1 == u { print $7 }' /etc/passwd   # want /usr/bin/zsh
+chsh -s /usr/bin/zsh                                      # only if it is not
+```
+
 Then recreate the ignored private files. They never travel with a clone, so each
 machine needs its own copy before the agent tools can reach a provider:
 

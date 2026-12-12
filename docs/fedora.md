@@ -229,6 +229,16 @@ workstation with `proxmox/update-devbox.sh`, and the Fedora packages inside it w
 - GPU setup for Nix-built GUI apps: run the `non-nixos-gpu-setup` command Home Manager prints
   when a switch warns that the user is "not yet set up to use the GPU".
 
+- Lingering for the Rex server, on a machine that hosts one. `rex.service` is a user unit, and
+  logind tears the user manager down at logout, which ends every session and makes the server
+  unreachable. `nix/rex.nix` warns about this on switch but cannot fix it, because it needs root.
+  It applies to every user unit, not only Rex, so check `systemctl --user --failed` after a reboot:
+
+  ```sh
+  sudo loginctl enable-linger "$USER"
+  loginctl show-user "$USER" --property=Linger   # expect Linger=yes
+  ```
+
 - The internal mic preamp boost, if the reset unit from `nix/audio.nix` is ever removed:
 
   ```sh
