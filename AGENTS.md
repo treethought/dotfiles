@@ -58,7 +58,10 @@ The repo does not manage root-owned system state. The Fedora host setup includes
 - RPM Fusion, codecs, `ffmpeg`, and Intel media drivers.
 - zsh, Ghostty from the `scottames/ghostty` COPR, and Tailscale. `fedora/install-host.sh` installs
   zsh *and* makes it the invoking user's login shell; the install alone is not enough, because Fedora
-  KDE leaves the account on bash and every session then skips `nix/zsh.nix`.
+  KDE leaves the account on bash and every session then skips `nix/zsh.nix`. Tailscale's operator is
+  stored **per tailnet**, so on the workstation (two tailnets) `--operator` must be set once for
+  each; otherwise switching back fails with "profiles access denied". `docs/fedora.md` has the
+  details.
 - Snapper and Btrfs Assistant for root and home snapshots.
 - A separate `/nix` Btrfs subvolume.
 - PipeWire, Bluetooth, hardware, SELinux, system services, and Homebrew's Fedora build prerequisites.

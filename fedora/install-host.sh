@@ -173,6 +173,10 @@ Next, in order:
 
        sudo tailscale up --operator="$USER"
 
+     The operator is stored per tailnet. On a machine that joins more than one
+     (the workstation), run the same command again with each other tailnet
+     active, or switching back to it fails with "profiles access denied".
+
   2. Chassis workarounds, only on hardware that needs them:
 
        sudo ./fedora/sleep-deep.sh        # Framework 13 suspend fix

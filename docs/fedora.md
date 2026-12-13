@@ -188,6 +188,29 @@ Without the flag, `tsl` still lists the tailnets and `tsme`/`tswork` fail, and
 `sudo tailscale switch <name>` is the fallback. Reads being open is also why the proxmox scripts
 can grep `tailscale status` without `sudo`.
 
+**The operator is stored per tailnet, so on a machine with two, set it twice.** `--operator` is a
+`set` flag, and under Fast User Switching `tailscale set` applies only to the currently connected
+tailnet. The setting lives in that profile's preferences, so joining a second tailnet starts from an
+empty operator and the switch back is refused:
+
+```
+$ sudo tailscale set --operator=$USER     # while "me" is active
+$ tswork                                  # succeeds: you are still operator of "me"
+$ tsme                                    # Failed to switch to account: Access denied: profiles access denied
+```
+
+That message is `errProfileAccessDenied` from `ipn/ipnlocal/profiles.go`, returned when the calling
+user owns none of the target profile. Reads stay open, so `tsl` and `tailscale status` keep working
+and the daemon looks healthy; only writes fail. Repeat the command with the other tailnet active:
+
+```sh
+sudo tailscale set --operator=$USER       # once per tailnet
+```
+
+Prefer doing this when each tailnet is joined rather than after the fact. `sudo tailscale switch
+<name>` always works because sudo confers write access, which is why the two failures look
+inconsistent: `tsme` fails as your user while the sudo form succeeds.
+
 `loginctl enable-linger` is not needed **for Tailscale**: `tailscaled` is a system service, so it runs
 whether or not anyone is logged in. This is Tailscale-only reasoning. A user service is the opposite
 case, because logind takes the whole user manager down at logout — Rex is one, and it does need
