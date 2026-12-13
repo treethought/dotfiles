@@ -73,9 +73,11 @@
         ] ++ extraModules ++ hardwareModules);
     in {
       homeConfigurations = {
-        # Fedora desktop, generic:  home-manager switch --flake ~/dotfiles#workstation
-        # This is the machine that hosts the Rex server other machines reach.
-        "workstation" = mkFedoraDesktop "x86_64-linux" [ ] [ moduleFlakes.rex ./nix/rex.nix ];
+        # The Framework Desktop:  home-manager switch --flake ~/dotfiles#workstation
+        # This is the machine that hosts the Rex server other machines reach, and
+        # the only one with the memory to serve models locally, so it is the only
+        # target that carries the desktop's hardware module.
+        "workstation" = mkFedoraDesktop "x86_64-linux" [ ./nix/hardware/framework-desktop.nix ] [ moduleFlakes.rex ./nix/rex.nix ];
 
         # The Framework 13 laptop:  home-manager switch --flake ~/dotfiles#laptop
         # A workstation plus its chassis workarounds. Named for the form factor

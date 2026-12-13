@@ -1,12 +1,47 @@
 # Hardware
 
-Machine-specific details for the primary laptop. Fedora setup is in `fedora.md`.
+Machine-specific details for the two Fedora machines. Fedora setup is in `fedora.md`.
 
 ## Framework 13 (12th Gen Intel Core)
 
 DMI reports `Laptop (12th Gen Intel Core)` with board version `A6`.
 
-## Audio
+## Framework Desktop (Ryzen AI Max+ 395)
+
+DMI reports `Desktop (AMD Ryzen AI Max 300 Series)`, board `FRANMFCP04`, BIOS `03.06`. This is
+the `workstation` target.
+
+| Component | Detail |
+| --- | --- |
+| CPU | AMD Ryzen AI Max+ 395, 16 cores / 32 threads, 5.19 GHz boost |
+| GPU | Radeon 8060S (`1002:1586`), Strix Halo, `amdgpu`, ROCm target `gfx1151` |
+| Memory | 62 GiB, unified: the iGPU allocates from system RAM |
+| Disk | WD_BLACK SN850X 2 TB NVMe, one Btrfs pool with `root`, `home`, and a `/nix` subvolume |
+| Kernel | 7.3.8 on Fedora 45, with 8 GB zram for swap |
+
+### Shared memory and model size
+
+The iGPU has no memory of its own, so how large a model can run is a question of what the driver
+exposes, not of a separate VRAM budget:
+
+```sh
+cat /sys/class/drm/card1/device/mem_info_vram_total   # 512 MiB dedicated carve-out
+cat /sys/class/drm/card1/device/mem_info_gtt_total    # ~31 GiB of shared memory
+```
+
+Out of the box that is about half of RAM, and weights are allocated from GTT. A q4 quant needs
+roughly 0.6 GB per billion parameters plus KV cache, so a 30B model fits today and a 70B one does
+not. Raising the ceiling is a boot-time argument, applied once with `grubby`:
+
+```sh
+sudo grubby --update-kernel=ALL --args="amdgpu.gttsize=<MiB> ttm.pages_limit=<4 KiB pages>"
+```
+
+Leave at least 8 GiB for the desktop itself. These are root-owned settings, documented rather
+than managed by Home Manager, the same split as the sleep state. `nix/hardware/framework-desktop.nix`
+runs Ollama with `acceleration = "rocm"`; if ROCm misbehaves on the iGPU, Vulkan is the fallback.
+
+## Audio (Framework 13)
 
 Two ALSA cards, both driven through PipeWire:
 

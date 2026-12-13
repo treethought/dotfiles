@@ -82,6 +82,7 @@ Use the smallest appropriate ownership boundary:
 | Rex CLI and personal server, on the workstation and the devbox | Rex Nix flake / Home Manager | `nix/rex.nix` (+ the `rex` module from `nix/modules.nix`) |
 | Flatpak desktop apps | Flathub through nix-flatpak | `nix/flatpak.nix` |
 | PipeWire / WirePlumber configuration | Nix/Home Manager | `nix/audio.nix` |
+| Ollama and local model serving, on the Framework Desktop only | Nix/Home Manager | `nix/hardware/framework-desktop.nix` |
 | Fedora drivers, codecs, system services, audio engines, terminal, and native build toolchain | dnf or vendor/COPR repo | manual Fedora setup |
 | Tailscale | Tailscale's installer, which uses its own repo; never Nix | `fedora/install-host.sh` |
 | macOS GUI apps | Homebrew | `Brewfile` |
@@ -206,7 +207,7 @@ Update the flake inputs together, never one at a time. `nixpkgs` and `home-manag
 
 ## Nix and Home Manager rules
 
-- `flake.nix` defines `laptop` and `workstation` for `x86_64-linux` (one shared definition, differing only in whether a `hardware/` module is added), `mac` for `aarch64-darwin`, and `devbox` for the headless Fedora VM on the Proxmox host.
+- `flake.nix` defines `laptop` and `workstation` for `x86_64-linux` (one shared definition, differing only in whether a `hardware/` module is added: `framework13.nix` for the laptop, `framework-desktop.nix` for the workstation), `mac` for `aarch64-darwin`, and `devbox` for the headless Fedora VM on the Proxmox host.
 - `nix/common.nix` imports shared packages and zsh behavior.
 - `nix/fedora.nix` contains Fedora integration: home directory, terminfo and locale fixes for Nix programs, XDG paths for the session.
 - `nix/desktop.nix` contains everything that needs a display, and imports `nix/audio.nix`, `nix/flatpak.nix`, and `nix/fonts.nix`. A headless host simply does not import it.
@@ -305,6 +306,29 @@ has no software mixer, so input gain is the physical knob, and with nothing plug
 input it still appears as a source reading about `-76 dBFS`, silence that is easy to mistake
 for a working device. Always confirm the default source is the input actually in use and that
 a connected interface has something attached.
+
+## Local models (Framework Desktop)
+
+`workstation` is the Framework Desktop (Ryzen AI Max+ 395, ROCm target `gfx1151`), the only
+machine here with the memory to serve models locally. `nix/hardware/framework-desktop.nix`
+enables `services.ollama` as a **user** service with `acceleration = "rocm"`, and
+`docs/hardware.md` has the measurements. The numbers that decide what fits:
+
+| Fact | Value | Why it matters |
+| --- | --- | --- |
+| Memory | 62 GiB, unified with the iGPU | weights come out of system RAM, not a VRAM budget |
+| Default GPU memory | 512 MiB VRAM carve-out plus ~31 GiB GTT | room for roughly a 30B q4 model, less the KV cache |
+| CPU | 16 cores / 32 threads | the slow path; a model that spills to CPU crawls |
+| ROCm | 7.2.4, with `gfx1151` in the pinned target list | the accelerated build is a download, not a compile |
+
+- Size models honestly: a q4 quant is about 0.6 GB per billion parameters, plus KV cache. A 70B
+  q4 needs a larger GTT, and GTT comes from the kernel cmdline (`amdgpu.gttsize`,
+  `ttm.pages_limit`), which is host-owned like the sleep state — `docs/hardware.md` has the
+  commands, and neither belongs in Nix.
+- Do not install Ollama from the vendor script. It targets root, `/usr/local`, and self-updates
+  outside any generation, while the nixpkgs ROCm build is cached and already covers this APU.
+- Model weights live in `~/.ollama/models` (`OLLAMA_MODELS` in the module). If home snapshots are
+  ever enabled, move them to a subvolume outside them.
 
 ## AirPods and Bluetooth
 
