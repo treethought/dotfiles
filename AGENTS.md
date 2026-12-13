@@ -88,6 +88,9 @@ Use the smallest appropriate ownership boundary:
 | lnx | `go install` from the private bluesky-social repo | `bin/install-tools.sh` |
 | roast | `go install` | `bin/install-tools.sh` |
 | diderot | `go install` | `bin/install-tools.sh` |
+| gas, nbx | `go install` from the internal bluesky-social/platform module | `bin/install-tools.sh` |
+| slagctl | `go install` from the public bluesky-social/slagworks module | `bin/install-tools.sh` |
+| skipper | `go install` from the internal bluesky-social/skipper module | `bin/install-tools.sh` |
 
 Rex's server is a **user** unit, so it dies at logout unless the account lingers. `nix/rex.nix` warns
 on switch but cannot enable it without root, and `docs/fedora.md` has the command. A machine that
@@ -171,11 +174,13 @@ Root-owned system software is maintained separately from Home Manager. `fedora/i
 
 ### Homebrew
 
-`Brewfile` remains the reference for the Mac target. Linuxbrew is installed on Fedora but is not
-load-bearing: the packages that justified it (lnx, roast, diderot, gcx) are now `go install` or Nix,
-and the Brewfile holds Mac-only casks that would not install on Linux. Keep it for ad-hoc use, give
-it no Linux package list, and do not run `brew bundle` there. Its Fedora prerequisites are the
-`development-tools` group plus `procps-ng`, `curl`, and `file`.
+`Brewfile` is the reference for the Mac target only. Homebrew is not used on Fedora, and nothing on
+Linux should depend on it. The Bluesky CLIs that used to come from the shared tap as casks — `gas`,
+`nbx`, `slagctl`, and `skipper` — are now installed with `go install` by `bin/install-tools.sh`,
+which is the only path that works on both platforms. `pup` was removed because it is no longer used.
+
+What remains in `Brewfile` is Mac-only: GUI applications, and CLI tools whose only home is Homebrew.
+Do not run `brew bundle` on Fedora.
 
 ## Updating a machine
 

@@ -69,7 +69,7 @@ git clone git@github.com:treethought/dotfiles.git "$HOME/dotfiles"
 cd "$HOME/dotfiles"
 ./bin/bootstrap-nix.sh --switch           # adds: ./bin/bootstrap-nix.sh --target laptop
 ./install.sh                              # plain config links
-./bin/install-tools.sh                    # polytoken, lnx, diderot, roast
+./bin/install-tools.sh                    # polytoken, and the go-built CLIs
 ```
 
 Record the result, so the baseline keeps up with the new machine:

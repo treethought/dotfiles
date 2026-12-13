@@ -184,7 +184,7 @@ if [ "$do_switch" -eq 1 ]; then
   [ -x "$DOTFILES/install.sh" ] && "$DOTFILES/install.sh"
   echo
   echo "applied $target. Next:"
-  echo "  ./bin/install-tools.sh    # polytoken, lnx, diderot, roast"
+  echo "  ./bin/install-tools.sh    # polytoken, and the go-built CLIs"
 else
   echo
   echo "Nix and home-manager are ready. Apply this machine with:"

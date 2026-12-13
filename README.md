@@ -85,7 +85,7 @@ Two steps live outside the Nix layer and on Fedora are needed before
 
 ```sh
 sudo dnf install -y gcc     # cgo dependency; a Nix gcc would carry the wrong libc
-./bin/install-tools.sh      # polytoken, lnx, diderot, roast
+./bin/install-tools.sh      # polytoken, and the go-built CLIs
 ```
 
 ## Targets
@@ -118,7 +118,7 @@ On the machine where you edit, the files are already in place. Anywhere else, pu
 git pull --ff-only                      # on a machine that is not where you edit
 home-manager switch --flake ~/dotfiles#laptop
 ./install.sh                            # only when the set of linked paths changed
-bin/install-tools.sh                    # polytoken, lnx, diderot, roast
+bin/install-tools.sh                    # polytoken, and the go-built CLIs
 bin/install-tools.sh --update           # same, pulling new releases
 ```
 

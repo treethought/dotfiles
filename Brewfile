@@ -48,7 +48,6 @@ brew "yt-dlp"
 brew "zellij", restart_service: :changed
 brew "zoxide"
 brew "modem-dev/tap/hunk", trusted: true
-brew "datadog-labs/pack/pup", trusted: true
 brew "bbkane/tap/fling"
 brew "charmbracelet/tap/crush", trusted: true
 brew "derailed/k9s/k9s"
@@ -71,7 +70,3 @@ cask "font-overpass-nerd-font"
 cask "font-ubuntu-mono-nerd-font"
 cask "ghostty"
 cask "ipfs-desktop"
-cask "gas"
-cask "nbx"
-cask "skipper"
-cask "slagctl"
